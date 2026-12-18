@@ -202,10 +202,14 @@ def main():
     val_ds = ds["valid"] if "valid" in ds else None
 
     if args.max_train_samples > 0 and len(train_ds) > args.max_train_samples:
-        # Stratified-ish deterministic shuffle so small slices (e.g. 50) contain both classes
-        train_ds = train_ds.shuffle(seed=args.seed).select(range(args.max_train_samples))
+        # keep_in_memory=True avoids writing cache files to read-only /kaggle/input/ mounts
+        train_ds = train_ds.shuffle(seed=args.seed, keep_in_memory=True).select(
+            range(args.max_train_samples), keep_in_memory=True
+        )
     if val_ds is not None and args.max_val_samples > 0 and len(val_ds) > args.max_val_samples:
-        val_ds = val_ds.shuffle(seed=args.seed).select(range(args.max_val_samples))
+        val_ds = val_ds.shuffle(seed=args.seed, keep_in_memory=True).select(
+            range(args.max_val_samples), keep_in_memory=True
+        )
 
     tokenizer = AutoTokenizer.from_pretrained(args.model_name, use_fast=True)
     if tokenizer.pad_token is None:
