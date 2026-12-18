@@ -1,0 +1,65 @@
+{
+  "dataset_version": "primevul_clean_v2_1",
+  "generated_at": "2026-12-18T20:48:54.003951+00:00",
+  "seed": 42,
+  "train_safe_to_vuln_ratio": 3,
+  "cleaning_stats": {
+    "train": {
+      "raw_rows": 175797,
+      "empty_rows_dropped": 0,
+      "conflict_hashes": 0,
+      "conflict_rows_dropped": 0,
+      "within_split_dups_dropped": 0,
+      "unique_clean_rows": 175797,
+      "removed_overlap_with_valid_or_test": 0
+    },
+    "valid": {
+      "raw_rows": 23948,
+      "empty_rows_dropped": 0,
+      "conflict_hashes": 0,
+      "conflict_rows_dropped": 0,
+      "within_split_dups_dropped": 0,
+      "unique_clean_rows": 23948,
+      "removed_overlap_with_test": 0
+    },
+    "test": {
+      "raw_rows": 24788,
+      "empty_rows_dropped": 0,
+      "conflict_hashes": 0,
+      "conflict_rows_dropped": 0,
+      "within_split_dups_dropped": 0,
+      "unique_clean_rows": 24788
+    }
+  },
+  "final_splits": {
+    "train": {
+      "rows": 19448,
+      "vulnerable": 4862,
+      "safe": 14586,
+      "vuln_pct": 25.0,
+      "safe_to_vuln_ratio": 3.0,
+      "sha256": "501078303ee6fbd5a7173cb07060d5bbf578828d69579d1a059f269ef53c52be"
+    },
+    "valid": {
+      "rows": 23948,
+      "vulnerable": 593,
+      "safe": 23355,
+      "vuln_pct": 2.48,
+      "safe_to_vuln_ratio": 39.38,
+      "sha256": "9985020edfe122339c41c032fb46679a930fbb9e41d19c91ac16eafd9924e151"
+    },
+    "test": {
+      "rows": 24788,
+      "vulnerable": 549,
+      "safe": 24239,
+      "vuln_pct": 2.21,
+      "safe_to_vuln_ratio": 44.15,
+      "sha256": "5e6b642245818f96c48e2d6601f0002c400638175f356b8fa916b806b818f7ab"
+    }
+  },
+  "cross_split_overlap_check": {
+    "train_valid": 0,
+    "train_test": 0,
+    "valid_test": 0
+  }
+}
