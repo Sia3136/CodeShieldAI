@@ -220,11 +220,11 @@ def main():
         else None
     )
 
-    # Load base model with SDPA attention (fast native Flash/mem-eff kernels on PyTorch 2.x + T4)
+    # Load base model in fp16 with SDPA attention (fast native kernels on PyTorch 2.x + T4)
     base_model = AutoModelForSequenceClassification.from_pretrained(
         args.model_name,
         num_labels=2,
-        torch_dtype=torch.float16,
+        dtype=torch.float16,
         attn_implementation="sdpa",
     )
     base_model.config.pad_token_id = pad_id
@@ -246,6 +246,11 @@ def main():
             modules_to_save=["score"],
         )
         model = get_peft_model(base_model, lora_cfg)
+
+    # Keep trainable LoRA + score head weights in fp32 so GradScaler can unscale gradients in fp16 AMP
+    for param in model.parameters():
+        if param.requires_grad and param.dtype != torch.float32:
+            param.data = param.data.float()
 
     if accelerator.is_main_process:
         model.print_trainable_parameters()
