@@ -1,0 +1,262 @@
+{
+  "audit": {
+    "total_rows": 523956,
+    "splits": {
+      "train": {
+        "rows": 419404,
+        "vulnerable": 33099,
+        "safe": 386305,
+        "vuln_pct": 7.89,
+        "unique_raw": 419404,
+        "raw_duplicates": 0,
+        "unique_normalized": 403686,
+        "normalized_duplicates": 15718,
+        "conflicting_labels": 1389
+      },
+      "valid": {
+        "rows": 52337,
+        "vulnerable": 4135,
+        "safe": 48202,
+        "vuln_pct": 7.9,
+        "unique_raw": 52337,
+        "raw_duplicates": 0,
+        "unique_normalized": 52094,
+        "normalized_duplicates": 243,
+        "conflicting_labels": 27
+      },
+      "test": {
+        "rows": 52215,
+        "vulnerable": 4143,
+        "safe": 48072,
+        "vuln_pct": 7.93,
+        "unique_raw": 52215,
+        "raw_duplicates": 0,
+        "unique_normalized": 51964,
+        "normalized_duplicates": 251,
+        "conflicting_labels": 30
+      }
+    },
+    "cross_split_normalized_overlap": {
+      "train_valid": 3608,
+      "train_test": 3636,
+      "valid_test": 542
+    },
+    "global_unique_normalized": 500044,
+    "global_conflicting_labels": 1997,
+    "top_projects": [
+      [
+        "linux",
+        86115
+      ],
+      [
+        "Chrome",
+        78439
+      ],
+      [
+        "qemu",
+        27179
+      ],
+      [
+        "debian",
+        18000
+      ],
+      [
+        "FFmpeg",
+        12815
+      ],
+      [
+        "php-src",
+        10230
+      ],
+      [
+        "Android",
+        9951
+      ],
+      [
+        "server",
+        7989
+      ],
+      [
+        "openssl",
+        7586
+      ],
+      [
+        "gpac",
+        7120
+      ]
+    ],
+    "language_heuristic": {
+      "C/C++": 403341,
+      "Other/C-like": 117122,
+      "JavaScript/TS": 3476,
+      "Python": 15,
+      "Java": 2
+    },
+    "token_lengths": {
+      "sample_size": 50000,
+      "min": 7,
+      "median": 217.5,
+      "mean": 607.3,
+      "p90": 1233.0,
+      "p95": 2073.0499999999956,
+      "p99": 6090.10000000002,
+      "max": 278203,
+      "pct_gt_256": 44.89,
+      "pct_gt_512": 25.69
+    }
+  },
+  "primevul_eval": [
+    {
+      "model": "CodeBERT",
+      "split": "valid",
+      "samples": 23948,
+      "vulnerable_count": 593,
+      "device": "cuda",
+      "max_length": 256,
+      "scan_time_s": 324.41,
+      "ms_per_sample": 13.55,
+      "peak_rss_mb": 2701.0,
+      "peak_vram_mb": 752.0,
+      "at_model_threshold": {
+        "threshold": 0.85,
+        "precision": 0.0475,
+        "recall": 0.946,
+        "f1": 0.0904,
+        "pr_auc": 0.126,
+        "roc_auc": 0.8424,
+        "fpr": 0.4818,
+        "tp": 561,
+        "fp": 11253,
+        "tn": 12102,
+        "fn": 32
+      },
+      "at_0_50_threshold": {
+        "threshold": 0.5,
+        "precision": 0.0388,
+        "recall": 0.973,
+        "f1": 0.0747,
+        "pr_auc": 0.126,
+        "roc_auc": 0.8424,
+        "fpr": 0.6112,
+        "tp": 577,
+        "fp": 14275,
+        "tn": 9080,
+        "fn": 16
+      }
+    },
+    {
+      "model": "GraphCodeBERT",
+      "split": "valid",
+      "samples": 23948,
+      "vulnerable_count": 593,
+      "device": "cuda",
+      "max_length": 256,
+      "scan_time_s": 326.46,
+      "ms_per_sample": 13.63,
+      "peak_rss_mb": 2701.9,
+      "peak_vram_mb": 752.9,
+      "at_model_threshold": {
+        "threshold": 0.85,
+        "precision": 0.0537,
+        "recall": 0.946,
+        "f1": 0.1015,
+        "pr_auc": 0.1313,
+        "roc_auc": 0.8517,
+        "fpr": 0.4237,
+        "tp": 561,
+        "fp": 9895,
+        "tn": 13460,
+        "fn": 32
+      },
+      "at_0_50_threshold": {
+        "threshold": 0.5,
+        "precision": 0.0432,
+        "recall": 0.973,
+        "f1": 0.0827,
+        "pr_auc": 0.1313,
+        "roc_auc": 0.8517,
+        "fpr": 0.5477,
+        "tp": 577,
+        "fp": 12792,
+        "tn": 10563,
+        "fn": 16
+      }
+    },
+    {
+      "model": "CodeBERT",
+      "split": "test",
+      "samples": 24788,
+      "vulnerable_count": 549,
+      "device": "cuda",
+      "max_length": 256,
+      "scan_time_s": 339.11,
+      "ms_per_sample": 13.68,
+      "peak_rss_mb": 2703.5,
+      "peak_vram_mb": 752.9,
+      "at_model_threshold": {
+        "threshold": 0.85,
+        "precision": 0.0444,
+        "recall": 0.9672,
+        "f1": 0.0849,
+        "pr_auc": 0.1163,
+        "roc_auc": 0.837,
+        "fpr": 0.4713,
+        "tp": 531,
+        "fp": 11425,
+        "tn": 12814,
+        "fn": 18
+      },
+      "at_0_50_threshold": {
+        "threshold": 0.5,
+        "precision": 0.0362,
+        "recall": 0.9836,
+        "f1": 0.0699,
+        "pr_auc": 0.1163,
+        "roc_auc": 0.837,
+        "fpr": 0.5924,
+        "tp": 540,
+        "fp": 14359,
+        "tn": 9880,
+        "fn": 9
+      }
+    },
+    {
+      "model": "GraphCodeBERT",
+      "split": "test",
+      "samples": 24788,
+      "vulnerable_count": 549,
+      "device": "cuda",
+      "max_length": 256,
+      "scan_time_s": 339.6,
+      "ms_per_sample": 13.7,
+      "peak_rss_mb": 2703.6,
+      "peak_vram_mb": 752.9,
+      "at_model_threshold": {
+        "threshold": 0.85,
+        "precision": 0.049,
+        "recall": 0.949,
+        "f1": 0.0931,
+        "pr_auc": 0.1141,
+        "roc_auc": 0.8451,
+        "fpr": 0.4174,
+        "tp": 521,
+        "fp": 10118,
+        "tn": 14121,
+        "fn": 28
+      },
+      "at_0_50_threshold": {
+        "threshold": 0.5,
+        "precision": 0.0399,
+        "recall": 0.98,
+        "f1": 0.0767,
+        "pr_auc": 0.1141,
+        "roc_auc": 0.8451,
+        "fpr": 0.5343,
+        "tp": 538,
+        "fp": 12950,
+        "tn": 11289,
+        "fn": 11
+      }
+    }
+  ]
+}

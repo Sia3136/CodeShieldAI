@@ -15,6 +15,12 @@ backend/models/
 *.pkl
 *.pt
 
+# Datasets & Evaluation Reports
+data/
+PrimeVul_v0.1/
+*.jsonl
+ml/reports/
+
 # Other
 .DS_Store
 dist/
