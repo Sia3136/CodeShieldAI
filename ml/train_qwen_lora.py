@@ -40,12 +40,44 @@ from sklearn.metrics import (
     recall_score,
     roc_auc_score,
 )
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, Sampler
 from transformers import (
     AutoModelForSequenceClassification,
     AutoTokenizer,
     get_cosine_schedule_with_warmup,
 )
+
+
+class LengthGroupedBatchSampler(Sampler[List[int]]):
+    """
+    Groups similar-length sequences into batches (inside randomized mega-batches)
+    to eliminate wasted padding and speed up Qwen2.5-Coder training by ~2-3x.
+    """
+
+    def __init__(self, lengths: List[int], batch_size: int, mega_batch_mult: int = 50, seed: int = 42):
+        self.lengths = lengths
+        self.batch_size = batch_size
+        self.mega_size = max(batch_size, batch_size * mega_batch_mult)
+        self.seed = seed
+        self.epoch = 0
+
+    def set_epoch(self, epoch: int) -> None:
+        self.epoch = epoch
+
+    def __iter__(self):
+        rng = np.random.default_rng(self.seed + self.epoch)
+        indices = rng.permutation(len(self.lengths)).tolist()
+        batches: List[List[int]] = []
+        for i in range(0, len(indices), self.mega_size):
+            mega = indices[i : i + self.mega_size]
+            mega.sort(key=lambda idx: self.lengths[idx], reverse=True)
+            for j in range(0, len(mega), self.batch_size):
+                batches.append(mega[j : j + self.batch_size])
+        rng.shuffle(batches)
+        yield from batches
+
+    def __len__(self) -> int:
+        return math.ceil(len(self.lengths) / self.batch_size)
 
 
 def make_collate_fn(pad_token_id: int):
@@ -187,6 +219,7 @@ def main():
     parser.add_argument("--threshold", type=float, default=0.5)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--resume-from", type=Path, default=None, help="Checkpoint dir to resume from.")
+    parser.add_argument("--length-grouped", action="store_true", help="Group similar-length windows per batch (~2-3x faster).")
     parser.add_argument("--skip-eval", action="store_true", help="Useful for 50-sample overfit check.")
     args = parser.parse_args()
 
@@ -217,7 +250,13 @@ def main():
     pad_id = tokenizer.pad_token_id
 
     collate_fn = make_collate_fn(pad_id)
-    train_loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True, collate_fn=collate_fn, num_workers=2)
+    batch_sampler = None
+    if args.length_grouped:
+        train_lengths = [len(x) for x in train_ds["input_ids"]]
+        batch_sampler = LengthGroupedBatchSampler(train_lengths, batch_size=args.batch_size, seed=args.seed)
+        train_loader = DataLoader(train_ds, batch_sampler=batch_sampler, collate_fn=collate_fn, num_workers=2)
+    else:
+        train_loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True, collate_fn=collate_fn, num_workers=2)
     val_loader = (
         DataLoader(val_ds, batch_size=args.eval_batch_size, shuffle=False, collate_fn=collate_fn, num_workers=2)
         if val_ds is not None and not args.skip_eval
@@ -298,6 +337,8 @@ def main():
     t_start = time.perf_counter()
 
     for epoch in range(start_epoch, args.epochs):
+        if batch_sampler is not None:
+            batch_sampler.set_epoch(epoch)
         model.train()
         running_loss = 0.0
         n_batches = 0
