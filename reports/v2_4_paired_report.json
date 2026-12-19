@@ -1,0 +1,58 @@
+{
+  "generated_at": "2026-12-19T16:11:59.708212+00:00",
+  "args": {
+    "paired_jsonl": "/kaggle/input/datasets/sia3136/codeshield-primevul-v2-4/train_paired.jsonl",
+    "tokenized_val_dir": "/kaggle/input/datasets/sia3136/qwen-tokenized",
+    "init_adapter": "/kaggle/input/datasets/sia3136/codeshield-qwen-v2-3-adapter",
+    "model_name": "Qwen/Qwen2.5-Coder-1.5B",
+    "out_dir": "/kaggle/working/qwen_v2_4_paired",
+    "max_length": 2048,
+    "epochs": 2,
+    "pair_batch_size": 1,
+    "grad_accum": 8,
+    "eval_batch_size": 4,
+    "lr": 5e-05,
+    "lambda_rank": 1.0,
+    "margin": 1.0,
+    "seed": 42
+  },
+  "best_pr_auc": 0.0413,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 1.9526,
+      "elapsed_s": 6125.5,
+      "valid": {
+        "functions": 23948,
+        "vulnerable": 593,
+        "pr_auc": 0.0413,
+        "roc_auc": 0.7022,
+        "best_f1": {
+          "f1": 0.0835,
+          "threshold": 0.55,
+          "precision": 0.0458,
+          "recall": 0.4755,
+          "fpr": 0.2517
+        }
+      }
+    },
+    {
+      "epoch": 2,
+      "train_loss": 1.7076,
+      "elapsed_s": 12167.5,
+      "valid": {
+        "functions": 23948,
+        "vulnerable": 593,
+        "pr_auc": 0.0383,
+        "roc_auc": 0.6786,
+        "best_f1": {
+          "f1": 0.0756,
+          "threshold": 0.45,
+          "precision": 0.0399,
+          "recall": 0.6948,
+          "fpr": 0.4239
+        }
+      }
+    }
+  ]
+}

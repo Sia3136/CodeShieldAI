@@ -99,11 +99,19 @@ Running log of what was built, measured, and discovered in each version.
 
 ---
 
-## Next: v2.4 Experiments (GPU T4 x2)
-- Datasets built locally (`ml/prepare_v2_4_datasets.py`, zero overlap with valid/test):
-  - `data/primevul_v2_4/train_paired.jsonl` (`3,789` clean vuln/patched pairs)
-  - `data/primevul_v2_4/train_ratio_1_1.jsonl` (`9,724` rows)
-  - `data/primevul_v2_4/train_ratio_1_5.jsonl` (`29,172` rows)
-- **Exp 1 (`ml/train_qwen_paired_lora.py`):** Pairwise ranking loss starting from `v2.3` best adapter (`notebooks/v2_4_experiments_t4x2.ipynb`).
-- **Exp 2 & 3:** Safe:vuln ratio sweep (`1:1`, `1:5`) with `--length-grouped`.
-- **Exp 4:** Hard-negative mining & optional 3-seed confirmation before final `test.jsonl` run.
+## v2.4.1 — Exp 1: Pairwise Ranking Loss Only (Rejected)
+- **Status:** Completed & rejected (did not beat `v2.3` / `v2.4.0`).
+- **Report:** `reports/v2_4_paired_report.json` (2 epochs, `12,167.5s` ≈ 3.4h on T4 x2).
+- **Results on full `valid.jsonl` (`23,948` functions, `593` vulnerable):**
+  - Epoch 1: `train_loss = 1.9526`, `PR-AUC = 0.0413`, `ROC-AUC = 0.7022`, `Best F1 = 0.0835` (`FPR = 25.17%`)
+  - Epoch 2: `train_loss = 1.7076`, `PR-AUC = 0.0383`, `ROC-AUC = 0.6786`, `Best F1 = 0.0756` (`FPR = 42.39%`)
+- **Root cause (why it regressed from `0.1672 → 0.0413` PR-AUC):**
+  - Fine-tuning **exclusively** on `train_paired.jsonl` (`3,789` CVE-fixing commits, 50/50 balanced, zero ordinary safe functions) caused **catastrophic forgetting** of ordinary clean code and collapsed the decision boundary (`FPR` jumped `3.03% → 25.2% → 42.4%`).
+- **Decision:** Keep **`v2.3` + `v2.4.0` calibration** (`PR-AUC = 0.1672`, `Best F1 = 0.2678`, `FPR = 3.03%`) as the active champion. Next experiment: **Exp 2 (`1:5` safe:vuln ratio with `--length-grouped`)** directly from the base model so the model sees **5× more ordinary safe functions** instead of only CVE pairs.
+
+---
+
+## Next: v2.4 Remaining Experiments (GPU T4 x2)
+- **Exp 2 (Recommended next):** **`1:5` safe:vuln ratio** (`data/primevul_v2_4/train_ratio_1_5.jsonl`, `29,172` rows) with `--length-grouped` batching (~2–3× faster epochs) and `--pos-weight 1.0`.
+- **Exp 3:** **`1:1` safe:vuln ratio** (`tok_1_1` already tokenized in Kaggle! `12,102` windows) with `--length-grouped` for the full `1:1 vs 1:3 vs 1:5` curve.
+- **After winner selected:** Re-run `v2_4_calibrate_v2_3.ipynb` on the winning adapter, confirm across **3 seeds**, and evaluate **`test.jsonl` once** for the final v2.4 report.
