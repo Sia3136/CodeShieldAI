@@ -200,6 +200,7 @@ def save_checkpoint(
 def main():
     parser = argparse.ArgumentParser(description="Fine-tune Qwen2.5-Coder-1.5B with LoRA on PrimeVul.")
     parser.add_argument("--tokenized-dir", type=Path, required=True)
+    parser.add_argument("--train-split", type=str, default="train")
     parser.add_argument("--model-name", type=str, default="Qwen/Qwen2.5-Coder-1.5B")
     parser.add_argument("--out-dir", type=Path, default=Path("/kaggle/working/qwen_v2_3"))
     parser.add_argument("--max-train-samples", type=int, default=0, help="0 = full train split.")
@@ -231,7 +232,7 @@ def main():
         print(f"[v2.3] Loading tokenized dataset from {args.tokenized_dir}...", flush=True)
 
     ds = load_from_disk(str(args.tokenized_dir))
-    train_ds = ds["train"]
+    train_ds = ds[args.train_split]
     val_ds = ds["valid"] if "valid" in ds else None
 
     if args.max_train_samples > 0 and len(train_ds) > args.max_train_samples:
