@@ -1,0 +1,29 @@
+{
+  "generated_at": "2026-12-19T12:42:03.535897+00:00",
+  "seed": 42,
+  "ratios": {
+    "1_1": {
+      "path": "data\\primevul_v2_4\\train_ratio_1_1.jsonl",
+      "rows": 9724,
+      "vulnerable": 4862,
+      "safe": 4862,
+      "vuln_pct": 50.0,
+      "overlap_with_valid_or_test": 0
+    },
+    "1_5": {
+      "path": "data\\primevul_v2_4\\train_ratio_1_5.jsonl",
+      "rows": 29172,
+      "vulnerable": 4862,
+      "safe": 24310,
+      "vuln_pct": 16.67,
+      "overlap_with_valid_or_test": 0
+    }
+  },
+  "paired": {
+    "path": "data\\primevul_v2_4\\train_paired.jsonl",
+    "clean_pairs": 3789,
+    "skipped_order": 0,
+    "skipped_leak": 0,
+    "overlap_with_valid_or_test": 0
+  }
+}

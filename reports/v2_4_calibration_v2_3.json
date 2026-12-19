@@ -1,0 +1,67 @@
+{
+  "generated_at": "2026-12-19T12:37:26.614028+00:00",
+  "split": "valid",
+  "functions": 23948,
+  "vulnerable": 593,
+  "eval_time_s": 2589.97,
+  "temperature": 1.1533,
+  "ece_before": 0.1144,
+  "ece_after": 0.1235,
+  "pr_auc": 0.1672,
+  "roc_auc": 0.8522,
+  "raw_at_0_50": {
+    "threshold": 0.5,
+    "precision": 0.1346,
+    "recall": 0.5683,
+    "f1": 0.2176,
+    "fpr": 0.0928,
+    "tp": 337,
+    "fp": 2167,
+    "tn": 21188,
+    "fn": 256
+  },
+  "calibrated_best_f1": {
+    "threshold": 0.795,
+    "precision": 0.2214,
+    "recall": 0.339,
+    "f1": 0.2678,
+    "fpr": 0.0303,
+    "tp": 201,
+    "fp": 707,
+    "tn": 22648,
+    "fn": 392
+  },
+  "calibrated_fpr_le_5pct": {
+    "threshold": 0.695,
+    "precision": 0.1771,
+    "recall": 0.4216,
+    "f1": 0.2494,
+    "fpr": 0.0498,
+    "tp": 250,
+    "fp": 1162,
+    "tn": 22193,
+    "fn": 343
+  },
+  "calibrated_fpr_le_2pct": {
+    "threshold": 0.86,
+    "precision": 0.2492,
+    "recall": 0.2546,
+    "f1": 0.2519,
+    "fpr": 0.0195,
+    "tp": 151,
+    "fp": 455,
+    "tn": 22900,
+    "fn": 442
+  },
+  "calibrated_fpr_le_1pct": {
+    "threshold": 0.91,
+    "precision": 0.271,
+    "recall": 0.1467,
+    "f1": 0.1904,
+    "fpr": 0.01,
+    "tp": 87,
+    "fp": 234,
+    "tn": 23121,
+    "fn": 506
+  }
+}

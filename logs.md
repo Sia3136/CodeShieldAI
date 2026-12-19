@@ -86,10 +86,24 @@ Running log of what was built, measured, and discovered in each version.
 
 ---
 
-## Next: v2.4 — Better Accuracy
-- Priority experiments (one at a time, using length-grouped batching for 2–3× faster epochs):
-  1. **Temperature scaling + threshold tuning** on `valid.jsonl` (immediate win on the saved v2.3 adapter with **0** retraining!).
-  2. **Safe:vuln ratio sweep** (`1:1`, `1:3`, `1:5`) — test whether more safe examples suppress the remaining `9.27%` FPR.
-  3. **Pairwise ranking loss** on PrimeVul's vulnerable/patched commit pairs (`primevul_train_paired.jsonl`) to force the model to learn the *exact bug delta*.
-  4. **Hard-negative mining** — include high-confidence false positives from v2.3 back in training.
-  5. **Extra cleaned data** & optional auxiliary **CWE head**.
+## v2.4.0 — Calibration & Threshold Tuning (`v2.3` Adapter)
+- **Status:** Done (zero retraining, ~43 min on 1× T4).
+- **Reports:** `reports/v2_4_calibration_v2_3.{json,md}`, `reports/v2_4_datasets_manifest.json`.
+- **Results on full `valid.jsonl` (`23,948` functions, `593` vulnerable):**
+  - Temperature `T = 1.1533` | `PR-AUC = 0.1672` | `ROC-AUC = 0.8522`
+  - **Raw (`t = 0.50`):** F1 `0.2176`, Precision `0.1346`, Recall `0.5683`, FPR `9.28%` (`2,167` FPs)
+  - **Calibrated Best F1 (`t = 0.7950`):** **F1 `0.2678`** (+5.0 pts vs raw v2.3, **2.6× GraphCodeBERT's `0.1015`**), Precision `0.2214`, Recall `0.3390`, **FPR `3.03%`** (`707` FPs)
+  - **At `FPR <= 2%` (`t = 0.8600`):** F1 `0.2519`, Precision `0.2492`, Recall `0.2546` (`455` FPs)
+  - **At `FPR <= 1%` (`t = 0.9100`):** F1 `0.1904`, Precision `0.2710`, Recall `0.1467` (`234` FPs)
+- **Insight:** ECE rose slightly (`0.1144 → 0.1235`) because `train` is `25%` vulnerable while `valid` is `2.48%` vulnerable (prior shift). Fixing this next with **pairwise ranking loss** (`3,789` clean pairs) + **ratio sweep** (`1:1`, `1:5`).
+
+---
+
+## Next: v2.4 Experiments (GPU T4 x2)
+- Datasets built locally (`ml/prepare_v2_4_datasets.py`, zero overlap with valid/test):
+  - `data/primevul_v2_4/train_paired.jsonl` (`3,789` clean vuln/patched pairs)
+  - `data/primevul_v2_4/train_ratio_1_1.jsonl` (`9,724` rows)
+  - `data/primevul_v2_4/train_ratio_1_5.jsonl` (`29,172` rows)
+- **Exp 1 (`ml/train_qwen_paired_lora.py`):** Pairwise ranking loss starting from `v2.3` best adapter (`notebooks/v2_4_experiments_t4x2.ipynb`).
+- **Exp 2 & 3:** Safe:vuln ratio sweep (`1:1`, `1:5`) with `--length-grouped`.
+- **Exp 4:** Hard-negative mining & optional 3-seed confirmation before final `test.jsonl` run.
