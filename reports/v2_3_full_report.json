@@ -1,0 +1,92 @@
+{
+  "generated_at": "2026-12-19T09:14:46.944860+00:00",
+  "args": {
+    "tokenized_dir": "/kaggle/input/datasets/sia3136/qwen-tokenized",
+    "model_name": "Qwen/Qwen2.5-Coder-1.5B",
+    "out_dir": "/kaggle/working/qwen_v2_3_full",
+    "max_train_samples": 0,
+    "max_val_samples": 0,
+    "epochs": 3,
+    "batch_size": 2,
+    "eval_batch_size": 4,
+    "grad_accum": 4,
+    "lr": 0.0002,
+    "weight_decay": 0.01,
+    "warmup_ratio": 0.05,
+    "lora_r": 16,
+    "lora_alpha": 32,
+    "lora_dropout": 0.05,
+    "pos_weight": 1.5,
+    "patience": 2,
+    "threshold": 0.5,
+    "seed": 42,
+    "resume_from": null,
+    "skip_eval": false
+  },
+  "best_pr_auc": 0.1671,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.5029,
+      "global_step": 1396,
+      "elapsed_s": 8325.1,
+      "valid": {
+        "functions": 23948,
+        "vulnerable": 593,
+        "threshold": 0.5,
+        "precision": 0.1449,
+        "recall": 0.4857,
+        "f1": 0.2233,
+        "pr_auc": 0.1442,
+        "roc_auc": 0.8367,
+        "fpr": 0.0727,
+        "tp": 288,
+        "fp": 1699,
+        "tn": 21656,
+        "fn": 305
+      }
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.3205,
+      "global_step": 2792,
+      "elapsed_s": 18934.3,
+      "valid": {
+        "functions": 23948,
+        "vulnerable": 593,
+        "threshold": 0.5,
+        "precision": 0.0968,
+        "recall": 0.7032,
+        "f1": 0.1701,
+        "pr_auc": 0.1606,
+        "roc_auc": 0.8535,
+        "fpr": 0.1666,
+        "tp": 417,
+        "fp": 3892,
+        "tn": 19463,
+        "fn": 176
+      }
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.2424,
+      "global_step": 4188,
+      "elapsed_s": 29485.8,
+      "valid": {
+        "functions": 23948,
+        "vulnerable": 593,
+        "threshold": 0.5,
+        "precision": 0.135,
+        "recall": 0.57,
+        "f1": 0.2183,
+        "pr_auc": 0.1671,
+        "roc_auc": 0.8522,
+        "fpr": 0.0927,
+        "tp": 338,
+        "fp": 2165,
+        "tn": 21190,
+        "fn": 255
+      }
+    }
+  ]
+}

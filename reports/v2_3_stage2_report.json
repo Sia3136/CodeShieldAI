@@ -1,0 +1,71 @@
+{
+  "generated_at": "2026-12-19T00:25:55.717698+00:00",
+  "args": {
+    "tokenized_dir": "/kaggle/input/datasets/sia3136/qwen-tokenized",
+    "model_name": "Qwen/Qwen2.5-Coder-1.5B",
+    "out_dir": "/kaggle/working/qwen_v2_3_stage2_5k",
+    "max_train_samples": 5000,
+    "max_val_samples": 4000,
+    "epochs": 2,
+    "batch_size": 2,
+    "eval_batch_size": 4,
+    "grad_accum": 4,
+    "lr": 0.0002,
+    "weight_decay": 0.01,
+    "warmup_ratio": 0.05,
+    "lora_r": 16,
+    "lora_alpha": 32,
+    "lora_dropout": 0.05,
+    "pos_weight": 1.5,
+    "patience": 2,
+    "threshold": 0.5,
+    "seed": 42,
+    "resume_from": null,
+    "skip_eval": false
+  },
+  "best_pr_auc": 0.1815,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.7175,
+      "global_step": 313,
+      "elapsed_s": 1921.0,
+      "valid": {
+        "functions": 3949,
+        "vulnerable": 133,
+        "threshold": 0.5,
+        "precision": 0.1114,
+        "recall": 0.6767,
+        "f1": 0.1913,
+        "pr_auc": 0.1672,
+        "roc_auc": 0.8326,
+        "fpr": 0.1882,
+        "tp": 90,
+        "fp": 718,
+        "tn": 3098,
+        "fn": 43
+      }
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.2986,
+      "global_step": 626,
+      "elapsed_s": 4308.5,
+      "valid": {
+        "functions": 3949,
+        "vulnerable": 133,
+        "threshold": 0.5,
+        "precision": 0.1452,
+        "recall": 0.6015,
+        "f1": 0.2339,
+        "pr_auc": 0.1815,
+        "roc_auc": 0.8462,
+        "fpr": 0.1234,
+        "tp": 80,
+        "fp": 471,
+        "tn": 3345,
+        "fn": 53
+      }
+    }
+  ]
+}

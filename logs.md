@@ -63,6 +63,33 @@ Running log of what was built, measured, and discovered in each version.
 
 ---
 
-## Next: v2.3 — First Fine-Tune (`Qwen2.5-Coder-1.5B` + LoRA)
-- Fine-tune `Qwen/Qwen2.5-Coder-1.5B` (base) with a 2-class head and LoRA (`r=16, alpha=32, dropout=0.05`) on `primevul_clean_v2_1` with **2,048-token** native context (`256` overlap) on Kaggle **GPU T4 x2**.
-- Goal: beat the v2.2 baseline (`GraphCodeBERT valid F1 = 0.1015, PR-AUC = 0.1313, FPR = 42.37%`) by reading long functions in one coherent pass with dramatically lower FPR.
+## v2.3.0 — First Fine-Tune (`Qwen2.5-Coder-1.5B` + LoRA)
+- **Status:** Done & tagged `v2.3.0`.
+- **Setup:** `Qwen/Qwen2.5-Coder-1.5B` (base) + 2-class head, LoRA (`r=16, alpha=32, dropout=0.05` on `q/k/v/o_proj`, trainable `score` head = `4.36M` params / `0.28%`), `2,048`-token windows (`256` overlap), `fp16` AMP with `fp32` trainable master weights, SDPA attention, gradient checkpointing, `lr=2e-4`, effective batch `16` on Kaggle **GPU T4 x2**.
+- **Built:** `ml/tokenize_qwen.py`, `ml/train_qwen_lora.py`, `notebooks/v2_3_tokenize_cpu.ipynb`, `notebooks/v2_3_train_qwen_t4x2.ipynb`, `reports/v2_3_{stage1,stage2,full}_report.json`.
+- **Staged verification:**
+  - **Stage 1 (50 samples, 5 epochs):** train loss dropped cleanly `3.6405 → 0.0029` (145.5s).
+  - **Stage 2 (5,000 samples, 2 epochs, 3,949 val):** PR-AUC `0.1815`, F1 `0.2339`, FPR `12.34%` (4,308.5s).
+- **Stage 3 (full `19,448` train functions, full `23,948` `valid.jsonl`, 29,485.8s ≈ 8.2h):**
+
+| Epoch | Train Loss | Precision | Recall | F1 | PR-AUC | ROC-AUC | FPR |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 0.5029 | 0.1449 | 0.4857 | **0.2233** | 0.1442 | 0.8367 | **7.27%** |
+| 2 | 0.3205 | 0.0968 | **0.7032** | 0.1701 | 0.1606 | **0.8535** | 16.66% |
+| **3 (best)** | 0.2424 | 0.1350 | 0.5700 | 0.2183 | **0.1671** | 0.8522 | 9.27% |
+
+- **vs v2.2 Baseline (`GraphCodeBERT valid`):**
+  - F1: `0.1015 → 0.2183` (**+115%**)
+  - PR-AUC: `0.1313 → 0.1671` (**+27%**)
+  - Precision: `0.0537 → 0.1350` (**2.5×**)
+  - FPR: `42.37% → 9.27%` (**4.6× lower**)
+
+---
+
+## Next: v2.4 — Better Accuracy
+- Priority experiments (one at a time, using length-grouped batching for 2–3× faster epochs):
+  1. **Temperature scaling + threshold tuning** on `valid.jsonl` (immediate win on the saved v2.3 adapter with **0** retraining!).
+  2. **Safe:vuln ratio sweep** (`1:1`, `1:3`, `1:5`) — test whether more safe examples suppress the remaining `9.27%` FPR.
+  3. **Pairwise ranking loss** on PrimeVul's vulnerable/patched commit pairs (`primevul_train_paired.jsonl`) to force the model to learn the *exact bug delta*.
+  4. **Hard-negative mining** — include high-confidence false positives from v2.3 back in training.
+  5. **Extra cleaned data** & optional auxiliary **CWE head**.

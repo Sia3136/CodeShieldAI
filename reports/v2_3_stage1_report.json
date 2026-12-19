@@ -1,0 +1,59 @@
+{
+  "generated_at": "2026-12-18T23:06:01.043065+00:00",
+  "args": {
+    "tokenized_dir": "/kaggle/input/datasets/sia3136/qwen-tokenized",
+    "model_name": "Qwen/Qwen2.5-Coder-1.5B",
+    "out_dir": "/kaggle/working/qwen_v2_3_stage1_50",
+    "max_train_samples": 50,
+    "max_val_samples": 0,
+    "epochs": 5,
+    "batch_size": 2,
+    "eval_batch_size": 4,
+    "grad_accum": 1,
+    "lr": 0.0002,
+    "weight_decay": 0.01,
+    "warmup_ratio": 0.05,
+    "lora_r": 16,
+    "lora_alpha": 32,
+    "lora_dropout": 0.05,
+    "pos_weight": 1.5,
+    "patience": 2,
+    "threshold": 0.5,
+    "seed": 42,
+    "resume_from": null,
+    "skip_eval": true
+  },
+  "best_pr_auc": -1.0,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 3.6405,
+      "global_step": 13,
+      "elapsed_s": 29.7
+    },
+    {
+      "epoch": 2,
+      "train_loss": 1.2024,
+      "global_step": 26,
+      "elapsed_s": 61.8
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.3119,
+      "global_step": 39,
+      "elapsed_s": 90.1
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.0137,
+      "global_step": 52,
+      "elapsed_s": 117.4
+    },
+    {
+      "epoch": 5,
+      "train_loss": 0.0029,
+      "global_step": 65,
+      "elapsed_s": 145.5
+    }
+  ]
+}

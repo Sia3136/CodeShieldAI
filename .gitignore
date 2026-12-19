@@ -20,6 +20,11 @@ data/
 PrimeVul_v0.1/
 *.jsonl
 ml/reports/
+qwen_v2_3_*/
+train/
+valid/
+dataset_dict.json
+tokenize_meta.json
 
 # Other
 .DS_Store
