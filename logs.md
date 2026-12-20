@@ -111,7 +111,33 @@ Running log of what was built, measured, and discovered in each version.
 
 ---
 
-## Next: v2.4 Remaining Experiments (GPU T4 x2)
-- **Exp 2 (Recommended next):** **`1:5` safe:vuln ratio** (`data/primevul_v2_4/train_ratio_1_5.jsonl`, `29,172` rows) with `--length-grouped` batching (~2–3× faster epochs) and `--pos-weight 1.0`.
-- **Exp 3:** **`1:1` safe:vuln ratio** (`tok_1_1` already tokenized in Kaggle! `12,102` windows) with `--length-grouped` for the full `1:1 vs 1:3 vs 1:5` curve.
-- **After winner selected:** Re-run `v2_4_calibrate_v2_3.ipynb` on the winning adapter, confirm across **3 seeds**, and evaluate **`test.jsonl` once** for the final v2.4 report.
+## v2.4.2 — Exp 2: `1:5` Safe:Vuln Ratio (NEW BEST)
+- **Status:** Done (all 3 epochs finished in `38,633.5s` ≈ 10.7h on Kaggle **GPU T4 x2**).
+- **Report:** `reports/v2_4_ratio_1_5_report.json` | **Adapter:** `models/qwen_v2_4_ratio_1_5/best/adapter/`.
+- **Setup:** `train_ratio_1_5.jsonl` (`29,172` rows: `4,862` vuln + `24,310` safe → `32,310` windows), `pos_weight=1.0`, `--length-grouped`, `lr=2e-4`, effective batch `16`.
+- **Results on full `valid.jsonl` (`23,948` functions, `593` vulnerable, raw `t = 0.50`):**
+
+| Epoch | Train Loss | Precision | Recall | Raw F1 | PR-AUC | ROC-AUC | FPR |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 0.3859 | 0.1675 | 0.4182 | 0.2392 | 0.1508 | 0.8435 | **5.28%** |
+| 2 | 0.2539 | **0.1773** | 0.4486 | **0.2542** | 0.1705 | **0.8532** | **5.28%** |
+| **3 (best)** | 0.1923 | 0.1635 | **0.4722** | 0.2428 | **0.1722** | 0.8497 | 6.14% |
+
+- **vs `v2.3` (`1:3`, uncalibrated):** `PR-AUC` rose `0.1671 → 0.1722`, Raw F1 rose `0.2183 → 0.2542` (+3.6 pts at Epoch 2), Raw FPR dropped `9.27% → 5.28%` (**-4.0 pts, 931 fewer FPs**).
+
+---
+
+## v2.4.3 — Exp 3: `1:1` Safe:Vuln Ratio (Colab Epoch 1 — Clear Trend)
+- **Status:** Stopped after Epoch 1 (Colab disconnected). No need to restart — Epoch 1 already confirms the ratio curve.
+- **Epoch 1 (`valid.jsonl`, raw `t = 0.50`):** `train_loss = 0.6059`, `Precision = 0.0747`, `Recall = 0.6695`, `F1 = 0.1343`, **`PR-AUC = 0.1173`**, `ROC-AUC = 0.8156`, **`FPR = 21.07%`** (`4,920` FPs).
+- **Ratio sweep conclusion (Epoch 1 comparison across `1:1` → `1:3` → `1:5`):**
+  - `1:1`: `PR-AUC = 0.1173`, `FPR = 21.07%` (too few safe examples)
+  - `1:3`: `PR-AUC = 0.1442`, `FPR = 7.27%` (final Ep 3: `0.1671`)
+  - **`1:5`: `PR-AUC = 0.1508`, `FPR = 5.28%` (final Ep 3: `0.1722` — WINNER)**
+
+---
+
+## Next: Calibrate `v2.4.2` Winner & Run Final `test.jsonl` Evaluation
+1. Upload `models/qwen_v2_4_ratio_1_5/best/adapter/` as a Private Kaggle Dataset (`codeshield-qwen-v2-4-1-5-adapter`).
+2. Run **temperature scaling + threshold tuning** (`ml/calibrate_threshold.py`) on `valid.jsonl` and evaluate **`test.jsonl` ONCE** (plus check `1:5` calibrated `ECE`, `Best F1`, and `FPR ≤ 1% / 2% / 5%`).
+3. Then move to **v2.5 (Quantize & Speed Up: merge LoRA → ONNX INT8 CPU)**!

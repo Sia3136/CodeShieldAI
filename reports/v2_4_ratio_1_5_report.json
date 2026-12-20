@@ -1,0 +1,94 @@
+{
+  "generated_at": "2026-12-20T16:31:26.900559+00:00",
+  "args": {
+    "tokenized_dir": "/kaggle/working/tok_1_5",
+    "train_split": "train_ratio_1_5",
+    "model_name": "Qwen/Qwen2.5-Coder-1.5B",
+    "out_dir": "/kaggle/working/qwen_v2_4_ratio_1_5",
+    "max_train_samples": 0,
+    "max_val_samples": 0,
+    "epochs": 3,
+    "batch_size": 2,
+    "eval_batch_size": 4,
+    "grad_accum": 4,
+    "lr": 0.0002,
+    "weight_decay": 0.01,
+    "warmup_ratio": 0.05,
+    "lora_r": 16,
+    "lora_alpha": 32,
+    "lora_dropout": 0.05,
+    "pos_weight": 1.0,
+    "patience": 2,
+    "threshold": 0.5,
+    "seed": 42,
+    "resume_from": null,
+    "length_grouped": true,
+    "skip_eval": false
+  },
+  "best_pr_auc": 0.1722,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.3859,
+      "global_step": 2020,
+      "elapsed_s": 11199.1,
+      "valid": {
+        "functions": 23948,
+        "vulnerable": 593,
+        "threshold": 0.5,
+        "precision": 0.1675,
+        "recall": 0.4182,
+        "f1": 0.2392,
+        "pr_auc": 0.1508,
+        "roc_auc": 0.8435,
+        "fpr": 0.0528,
+        "tp": 248,
+        "fp": 1233,
+        "tn": 22122,
+        "fn": 345
+      }
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.2539,
+      "global_step": 4040,
+      "elapsed_s": 24906.9,
+      "valid": {
+        "functions": 23948,
+        "vulnerable": 593,
+        "threshold": 0.5,
+        "precision": 0.1773,
+        "recall": 0.4486,
+        "f1": 0.2542,
+        "pr_auc": 0.1705,
+        "roc_auc": 0.8532,
+        "fpr": 0.0528,
+        "tp": 266,
+        "fp": 1234,
+        "tn": 22121,
+        "fn": 327
+      }
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.1923,
+      "global_step": 6060,
+      "elapsed_s": 38633.5,
+      "valid": {
+        "functions": 23948,
+        "vulnerable": 593,
+        "threshold": 0.5,
+        "precision": 0.1635,
+        "recall": 0.4722,
+        "f1": 0.2428,
+        "pr_auc": 0.1722,
+        "roc_auc": 0.8497,
+        "fpr": 0.0614,
+        "tp": 280,
+        "fp": 1433,
+        "tn": 21922,
+        "fn": 313
+      }
+    }
+  ]
+}
