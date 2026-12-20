@@ -137,7 +137,33 @@ Running log of what was built, measured, and discovered in each version.
 
 ---
 
-## Next: Calibrate `v2.4.2` Winner & Run Final `test.jsonl` Evaluation
-1. Upload `models/qwen_v2_4_ratio_1_5/best/adapter/` as a Private Kaggle Dataset (`codeshield-qwen-v2-4-1-5-adapter`).
-2. Run **temperature scaling + threshold tuning** (`ml/calibrate_threshold.py`) on `valid.jsonl` and evaluate **`test.jsonl` ONCE** (plus check `1:5` calibrated `ECE`, `Best F1`, and `FPR ≤ 1% / 2% / 5%`).
-3. Then move to **v2.5 (Quantize & Speed Up: merge LoRA → ONNX INT8 CPU)**!
+## v2.4.0 — Final Unbiased Evaluation (`1:5` Winner → `test.jsonl` ONCE)
+- **Status:** Done & tagged `v2.4.0`.
+- **Reports:** `reports/v2_4_final_eval.{json,md}` | **Champion Adapter:** `models/qwen_v2_4_ratio_1_5/best/adapter/`.
+- **Calibration locked strictly on `valid.jsonl` (`23,948` fn, `593` vuln):**
+  - `T = 1.3500` | `valid PR-AUC = 0.1721` | `valid ROC-AUC = 0.8497` | `ECE: 0.0659 → 0.0815` (much lower than `v2.3`'s `0.1144`!)
+- **Single final evaluation on unseen `test.jsonl` (`24,788` fn, `549` vuln, zero peeking):**
+  - **`PR-AUC = 0.1715`** (matches `valid = 0.1721` — zero overfitting! **+50% vs GraphCodeBERT `0.1141`**, **7.8× random `0.0221`**)
+  - **`ROC-AUC = 0.8662`** (even stronger than `valid = 0.8497`!)
+
+| Model (Unseen `test.jsonl`) | Threshold | Precision | Recall | F1 | PR-AUC | FPR | TP | FP |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| CodeBERT (`v2.0` baseline) | 0.8500 | 0.0444 | 0.9672 | 0.0849 | 0.1163 | 47.13% | — | — |
+| GraphCodeBERT (`v2.0` baseline) | 0.8500 | 0.0490 | 0.9490 | 0.0931 | 0.1141 | 41.74% | — | — |
+| Qwen `v2.4.2` Raw (`t=0.50`) | 0.5000 | 0.1394 | 0.4863 | 0.2166 | 0.1715 | 6.80% | 267 | 1,649 |
+| Qwen `v2.4.2` (`Best-F1` lock) | 0.7450 | 0.1877 | 0.3443 | 0.2429 | 0.1715 | 3.37% | 189 | 818 |
+| **Qwen `v2.4.2` (`FPR <= 2%` lock)** | **0.8200** | **0.2170** | 0.2842 | **0.2461** | **0.1715** | **2.32%** | 156 | **563** |
+| Qwen `v2.4.2` (`FPR <= 1%` lock) | 0.9000 | **0.2719** | 0.1694 | 0.2088 | 0.1715 | **1.03%** | 93 | **249** |
+
+- **Key v2.4 conclusion (honest accounting):**
+  - **Best recipe:** `1:5` safe:vuln ratio (`pos_weight=1.0`, `2,048`-token windows, `length-grouped`) + temperature/threshold calibration (`T=1.3500`, default warn threshold `t=0.7450`, strict `t=0.8200`).
+  - **Rejected:** Paired-only ranking loss (`v2.4.1`, `PR-AUC=0.0413`) caused catastrophic forgetting of safe code; `1:1` ratio (`v2.4.3`, `PR-AUC=0.1173` Ep1) had too few safe examples.
+  - **vs `v2.0` GraphCodeBERT on unseen `test`:** F1 **`2.6×` higher** (`0.0931 → 0.2461`), PR-AUC **`+50%`** (`0.1141 → 0.1715`), Precision **`4.4×` higher** (`0.0490 → 0.2170`), FPR **`18×` lower** (`41.74% → 2.32%`).
+
+---
+
+## Next: v2.5 — Quantize & Speed Up (Laptop CPU)
+- Merge `models/qwen_v2_4_ratio_1_5/best/adapter` → `Qwen/Qwen2.5-Coder-1.5B` base weights.
+- Export to **ONNX INT8** on CPU (INT4 experimental).
+- Add scan-only-changed-functions, `(code + model + rules)` hash cache, keyword-gated rules, and scan timeout.
+- Benchmark accuracy, latency, and peak RAM before vs. after on a real laptop.

@@ -1,0 +1,146 @@
+{
+  "generated_at": "2026-12-20T18:30:44.884495+00:00",
+  "adapter_dir": "/kaggle/input/datasets/sia3136/codeshield-qwen-v2-4-1-5-adapter",
+  "model_name": "Qwen/Qwen2.5-Coder-1.5B",
+  "temperature": 1.35,
+  "locked_thresholds_from_valid": {
+    "raw_0_50": 0.5,
+    "best_f1": 0.745,
+    "fpr_le_5pct": 0.58,
+    "fpr_le_2pct": 0.82,
+    "fpr_le_1pct": 0.9
+  },
+  "valid": {
+    "functions": 23948,
+    "vulnerable": 593,
+    "eval_time_s": 2426.54,
+    "ece_raw": 0.0659,
+    "ece_cal": 0.0815,
+    "pr_auc": 0.1721,
+    "roc_auc": 0.8497,
+    "raw_0_50": {
+      "threshold": 0.5,
+      "precision": 0.1626,
+      "recall": 0.4705,
+      "f1": 0.2417,
+      "fpr": 0.0615,
+      "tp": 279,
+      "fp": 1437,
+      "tn": 21918,
+      "fn": 314
+    },
+    "best_f1": {
+      "threshold": 0.745,
+      "precision": 0.2273,
+      "recall": 0.3457,
+      "f1": 0.2742,
+      "fpr": 0.0298,
+      "tp": 205,
+      "fp": 697,
+      "tn": 22658,
+      "fn": 388
+    },
+    "fpr_le_5pct": {
+      "threshold": 0.58,
+      "precision": 0.1843,
+      "recall": 0.4384,
+      "f1": 0.2595,
+      "fpr": 0.0493,
+      "tp": 260,
+      "fp": 1151,
+      "tn": 22204,
+      "fn": 333
+    },
+    "fpr_le_2pct": {
+      "threshold": 0.82,
+      "precision": 0.258,
+      "recall": 0.2732,
+      "f1": 0.2654,
+      "fpr": 0.02,
+      "tp": 162,
+      "fp": 466,
+      "tn": 22889,
+      "fn": 431
+    },
+    "fpr_le_1pct": {
+      "threshold": 0.9,
+      "precision": 0.3051,
+      "recall": 0.1703,
+      "f1": 0.2186,
+      "fpr": 0.0098,
+      "tp": 101,
+      "fp": 230,
+      "tn": 23125,
+      "fn": 492
+    }
+  },
+  "test": {
+    "functions": 24788,
+    "vulnerable": 549,
+    "eval_time_s": 2629.2,
+    "ece_raw": 0.0722,
+    "ece_cal": 0.0862,
+    "pr_auc": 0.1715,
+    "roc_auc": 0.8662,
+    "raw_0_50": {
+      "threshold": 0.5,
+      "precision": 0.1394,
+      "recall": 0.4863,
+      "f1": 0.2166,
+      "fpr": 0.068,
+      "tp": 267,
+      "fp": 1649,
+      "tn": 22590,
+      "fn": 282
+    },
+    "best_f1": {
+      "threshold": 0.745,
+      "precision": 0.1877,
+      "recall": 0.3443,
+      "f1": 0.2429,
+      "fpr": 0.0337,
+      "tp": 189,
+      "fp": 818,
+      "tn": 23421,
+      "fn": 360
+    },
+    "fpr_le_5pct": {
+      "threshold": 0.58,
+      "precision": 0.1498,
+      "recall": 0.4353,
+      "f1": 0.2229,
+      "fpr": 0.0559,
+      "tp": 239,
+      "fp": 1356,
+      "tn": 22883,
+      "fn": 310
+    },
+    "fpr_le_2pct": {
+      "threshold": 0.82,
+      "precision": 0.217,
+      "recall": 0.2842,
+      "f1": 0.2461,
+      "fpr": 0.0232,
+      "tp": 156,
+      "fp": 563,
+      "tn": 23676,
+      "fn": 393
+    },
+    "fpr_le_1pct": {
+      "threshold": 0.9,
+      "precision": 0.2719,
+      "recall": 0.1694,
+      "f1": 0.2088,
+      "fpr": 0.0103,
+      "tp": 93,
+      "fp": 249,
+      "tn": 23990,
+      "fn": 456
+    }
+  },
+  "calibration_params_for_v2_5": {
+    "temperature": 1.35,
+    "default_warn_threshold": 0.745,
+    "strict_threshold_fpr_2pct": 0.82
+  }
+}
