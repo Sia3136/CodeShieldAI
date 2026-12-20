@@ -1,5 +1,7 @@
 # CodeShield v2: version-wise plan
 
+> **Current Status:** `v2.0.0` ✅ · `v2.1.0` ✅ · `v2.2.0` ✅ · `v2.3.0` ✅ · `v2.4.0` ✅ (see [logs.md](logs.md) and `reports/`). **Next:** `v2.5` (Quantize & Speed Up).
+
 ## The product
 
 **Goal:** an offline scanner that finds secrets and vulnerable code before it leaves a developer's machine, built around a model you fine-tuned and measured.
