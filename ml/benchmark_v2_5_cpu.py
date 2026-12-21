@@ -121,19 +121,23 @@ def main():
     results = []
     fp32_path = args.onnx_dir / "model_fp32.onnx"
     int8_path = args.onnx_dir / "model_int8.onnx"
+    int8_wo_path = args.onnx_dir / "model_int8_wo.onnx"
 
     fp32_res = bench_onnx_model("ONNX FP32", fp32_path, encoded, args.temperature) if fp32_path.exists() else None
-    int8_res = bench_onnx_model("ONNX INT8", int8_path, encoded, args.temperature) if int8_path.exists() else None
+    int8_res = bench_onnx_model("ONNX INT8 (QUInt8 safe)", int8_path, encoded, args.temperature) if int8_path.exists() else None
+    int8_wo_res = bench_onnx_model("ONNX INT8 (MatMulNBits WO)", int8_wo_path, encoded, args.temperature) if int8_wo_path.exists() else None
 
-    agreement = {}
-    if fp32_res and int8_res:
-        corr = float(spearmanr(fp32_res["_margins"], int8_res["_margins"]).statistic)
-        max_diff = float(np.max(np.abs(fp32_res["_margins"] - int8_res["_margins"])))
-        agreement = {
-            "spearman_corr": round(corr, 4),
-            "max_abs_margin_diff": round(max_diff, 4),
-            "mean_prob_diff": round(float(np.mean(np.abs(fp32_res["_probs"] - int8_res["_probs"]))), 4),
-        }
+    agreements = {}
+    for key, cand in [("fp32_vs_int8_safe", int8_res), ("fp32_vs_int8_wo", int8_wo_res)]:
+        if fp32_res and cand:
+            corr = float(spearmanr(fp32_res["_margins"], cand["_margins"]).statistic)
+            max_diff = float(np.max(np.abs(fp32_res["_margins"] - cand["_margins"])))
+            agreements[key] = {
+                "spearman_corr": round(corr, 4),
+                "max_abs_margin_diff": round(max_diff, 4),
+                "mean_prob_diff": round(float(np.mean(np.abs(fp32_res["_probs"] - cand["_probs"]))), 4),
+            }
+    agreement = agreements
 
     # Measure cache lookup speed
     cache_db = args.out_dir / "_tmp_bench_cache.sqlite"
@@ -151,7 +155,7 @@ def main():
     cache.close()
     cache_db.unlink(missing_ok=True)
 
-    for r in (fp32_res, int8_res):
+    for r in (fp32_res, int8_res, int8_wo_res):
         if r is not None:
             r.pop("_margins", None)
             r.pop("_probs", None)
@@ -187,11 +191,12 @@ def main():
         lines.append(f"| {r['label']} | {r['file_mb']:.1f} | {r['load_time_s']:.2f} | {r['total_time_s']:.2f} | {r['ms_per_fn']:.1f} | {r['peak_rss_mb']:.1f} |")
 
     if agreement:
-        lines.extend([
-            "",
-            f"**FP32 vs INT8 Agreement:** Spearman `r = {agreement['spearman_corr']:.4f}`, "
-            f"mean prob diff = `{agreement['mean_prob_diff']:.4f}`, max abs margin diff = `{agreement['max_abs_margin_diff']:.4f}`",
-        ])
+        lines.append("")
+        for key, ag in agreement.items():
+            lines.append(
+                f"**{key}:** Spearman `r = {ag['spearman_corr']:.4f}`, "
+                f"mean prob diff = `{ag['mean_prob_diff']:.4f}`, max abs margin diff = `{ag['max_abs_margin_diff']:.4f}`"
+            )
 
     md_text = "\n".join(lines) + "\n"
     md_path.write_text(md_text, encoding="utf-8")

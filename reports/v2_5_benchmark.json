@@ -1,0 +1,32 @@
+{
+  "generated_at": "2026-12-21T17:31:09.946784+00:00",
+  "max_length": 512,
+  "samples": 50,
+  "models": [
+    {
+      "label": "ONNX FP32",
+      "file_mb": 4.4,
+      "load_time_s": 17.66,
+      "samples": 50,
+      "total_time_s": 264.83,
+      "ms_per_fn": 5296.6,
+      "peak_rss_mb": 5895.2
+    },
+    {
+      "label": "ONNX INT8",
+      "file_mb": 1479.8,
+      "load_time_s": 8.64,
+      "samples": 50,
+      "total_time_s": 181.67,
+      "ms_per_fn": 3633.5,
+      "peak_rss_mb": 2783.2
+    }
+  ],
+  "fp32_vs_int8_agreement": {
+    "spearman_corr": 0.1814,
+    "max_abs_margin_diff": 6.1563,
+    "mean_prob_diff": 0.1242
+  },
+  "cache_lookup_ms_per_fn": 0.036,
+  "avg_rule_categories_skipped_pct": 98.2
+}

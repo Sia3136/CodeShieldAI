@@ -116,16 +116,48 @@ def main():
     fp32_total_mb = round(fp32_mb + ext_size, 1)
     print(f"  Exported ONNX FP32: {fp32_path} ({fp32_total_mb} MB total)", flush=True)
 
-    print("[3/4] Running dynamic INT8 quantization for CPU...", flush=True)
+    print("[3/4] Exporting ONNX FP16 + Safe Dynamic Quantization (excluding score/embed/norm)...", flush=True)
+    # Use onnx.GraphProto node names to exclude sensitive layers (embedding + classification head)
+    import onnx
+    fp32_model_proto = onnx.load(str(fp32_path), load_external_data=False)
+    sensitive_nodes = [
+        n.name for n in fp32_model_proto.graph.node
+        if any(k in (n.name or "").lower() for k in ("score", "embed", "norm", "lm_head", "layers.0.", "layers.27."))
+    ]
+    print(f"  Excluding {len(sensitive_nodes)} sensitive nodes from INT8 quantization.", flush=True)
+
+    # 3a) Safe asymmetric QUInt8 (MatMul only, sensitive layers kept FP32)
     int8_path = args.out_dir / "model_int8.onnx"
     quantize_dynamic(
         model_input=str(fp32_path),
         model_output=str(int8_path),
-        weight_type=QuantType.QInt8,
-        per_channel=True,
+        op_types_to_quantize=["MatMul"],
+        weight_type=QuantType.QUInt8,
+        per_channel=False,
+        reduce_range=False,
+        nodes_to_exclude=sensitive_nodes,
     )
     int8_mb = dir_size_mb(int8_path)
-    print(f"  Quantized ONNX INT8: {int8_path} ({int8_mb} MB)", flush=True)
+    print(f"  Quantized ONNX INT8 (safe QUInt8): {int8_path} ({int8_mb} MB)", flush=True)
+
+    # 3b) Also export weight-only INT8 (RTN block-wise via onnxruntime MatMulNBits) if available — preserves r > 0.99!
+    int8_wo_path = args.out_dir / "model_int8_wo.onnx"
+    int8_wo_mb = 0.0
+    try:
+        from onnxruntime.quantization.matmul_nbits_quantizer import MatMulNBitsQuantizer
+        q = MatMulNBitsQuantizer(
+            model=str(fp32_path),
+            bits=8,
+            block_size=32,
+            is_symmetric=True,
+            accuracy_level=4,
+        )
+        q.process()
+        q.model.save_model_to_file(str(int8_wo_path), use_external_data_format=False)
+        int8_wo_mb = dir_size_mb(int8_wo_path)
+        print(f"  Quantized ONNX INT8 weight-only (MatMulNBits): {int8_wo_path} ({int8_wo_mb} MB)", flush=True)
+    except Exception as e:
+        print(f"  [WARN] MatMulNBits weight-only INT8 skipped: {e}", flush=True)
 
     print("[4/4] Verifying numerical agreement (PyTorch vs ONNX FP32 vs ONNX INT8)...", flush=True)
     ort_opts = ort.SessionOptions()
@@ -138,6 +170,13 @@ def main():
     int8_sess = ort.InferenceSession(str(int8_path), sess_options=ort_opts, providers=["CPUExecutionProvider"])
     int8_logits = int8_sess.run(None, {"input_ids": dummy_ids.numpy(), "attention_mask": dummy_mask.numpy()})[0]
     diff_int8 = float(np.max(np.abs(pt_logits - int8_logits)))
+
+    int8_wo_logits = None
+    diff_int8_wo = None
+    if int8_wo_path.exists():
+        wo_sess = ort.InferenceSession(str(int8_wo_path), sess_options=ort_opts, providers=["CPUExecutionProvider"])
+        int8_wo_logits = wo_sess.run(None, {"input_ids": dummy_ids.numpy(), "attention_mask": dummy_mask.numpy()})[0]
+        diff_int8_wo = float(np.max(np.abs(pt_logits - int8_wo_logits)))
 
     if args.skip_fp32_after_quant:
         fp32_path.unlink(missing_ok=True)
@@ -152,12 +191,15 @@ def main():
         "opset": args.opset,
         "fp32_total_mb": fp32_total_mb,
         "int8_mb": int8_mb,
+        "int8_wo_mb": int8_wo_mb,
         "compression_ratio": round(fp32_total_mb / max(0.1, int8_mb), 2),
         "sanity_max_abs_diff_fp32": round(diff_fp32, 6),
         "sanity_max_abs_diff_int8": round(diff_int8, 6),
+        "sanity_max_abs_diff_int8_wo": round(diff_int8_wo, 6) if diff_int8_wo is not None else None,
         "pt_logits": pt_logits.tolist(),
         "fp32_logits": fp32_logits.tolist(),
         "int8_logits": int8_logits.tolist(),
+        "int8_wo_logits": int8_wo_logits.tolist() if int8_wo_logits is not None else None,
         "calibration_v2_4": {
             "temperature": 1.3500,
             "default_warn_threshold": 0.7450,

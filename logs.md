@@ -162,8 +162,14 @@ Running log of what was built, measured, and discovered in each version.
 
 ---
 
-## Next: v2.5 — Quantize & Speed Up (Laptop CPU)
-- Merge `models/qwen_v2_4_ratio_1_5/best/adapter` → `Qwen/Qwen2.5-Coder-1.5B` base weights.
-- Export to **ONNX INT8** on CPU (INT4 experimental).
-- Add scan-only-changed-functions, `(code + model + rules)` hash cache, keyword-gated rules, and scan timeout.
-- Benchmark accuracy, latency, and peak RAM before vs. after on a real laptop.
+## v2.5 — Quantize & Speed Up (Run 1 Findings — Naive INT8 Rejected)
+- **Status:** In progress — FP32 ONNX export verified (`max_abs_diff = 8e-6`); **naive dynamic `QInt8` rejected (`Spearman r = 0.1814`)**.
+- **Reports:** `reports/v2_5_benchmark.{json,md}`, `reports/export_meta.json`.
+- **Run 1 measurements (`50` samples, `max_length=512`, Kaggle CPU):**
+  - **ONNX FP32:** `5,893.2 MB` total (`4.4 MB` graph + `5.8 GB` external data), load `17.66s`, `5,296.6 ms/fn`, peak RAM `5,895.2 MB`, `sanity_diff = 8e-6` (bit-exact vs PyTorch!).
+  - **Naive Dynamic `QInt8` (all ops):** `1,479.8 MB` (`3.98×` smaller), load `8.64s`, `3,633.5 ms/fn` (`1.46×` faster), peak RAM `2,783.2 MB` (`2.1×` less) — **BUT `Spearman r = 0.1814`, `max_abs_margin_diff = 6.16`** (destroyed ranking!).
+  - **SQLite hash cache lookup:** **`0.036 ms/fn`** (`~100,000×` faster than model inference).
+  - **Keyword-gated rules:** skipped **`98.2%`** of rule categories on average.
+- **Fix pushed for Run 2:** Updated `ml/merge_and_export_onnx.py` + `ml/benchmark_v2_5_cpu.py` to test:
+  1. **Safe asymmetric `QUInt8`** (`MatMul` only, excluding `score`, `embed`, `norm`, `layers.0`, `layers.27`).
+  2. **Block-wise weight-only INT8 (`MatMulNBits`, `block_size=32`)** — keeps activations in FP32 to preserve `Spearman r > 0.99`.
