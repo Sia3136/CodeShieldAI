@@ -1,35 +1,24 @@
 {
-  "generated_at": "2026-12-21T17:22:56.820760+00:00",
+  "generated_at": "2026-12-21T18:07:41.630860+00:00",
   "model_name": "Qwen/Qwen2.5-Coder-1.5B",
   "adapter_dir": "/kaggle/input/datasets/sia3136/codeshield-qwen-v2-4-1-5-adapter",
-  "opset": 17,
+  "opset": 18,
   "fp32_total_mb": 5893.2,
-  "int8_mb": 1479.8,
-  "compression_ratio": 3.98,
-  "sanity_max_abs_diff_fp32": 8e-06,
-  "sanity_max_abs_diff_int8": 4.760013,
-  "pt_logits": [
-    [
-      0.8039076328277588,
-      -6.202393054962158
-    ]
-  ],
-  "fp32_logits": [
-    [
-      0.8039134740829468,
-      -6.2024006843566895
-    ]
-  ],
-  "int8_logits": [
-    [
-      2.7476565837860107,
-      -1.4423801898956299
-    ]
-  ],
+  "int8_mb": 2144.4,
+  "int8_wo_mb": 2300.6,
+  "compression_ratio_int8_safe": 2.75,
+  "compression_ratio_int8_wo": 2.56,
+  "sanity_max_abs_diff_fp32": 0.000008,
+  "sanity_max_abs_diff_int8": 2.9191,
+  "sanity_max_abs_diff_int8_wo": 0.061373,
+  "pt_logits": [[0.8039076328277588, -6.202393054962158]],
+  "fp32_logits": [[0.8039134740829468, -6.2024006843566895]],
+  "int8_logits": [[2.674032211303711, -3.2832930088043213]],
+  "int8_wo_logits": [[0.791130781173706, -6.141019821166992]],
   "calibration_v2_4": {
     "temperature": 1.35,
     "default_warn_threshold": 0.745,
     "strict_threshold_fpr_2pct": 0.82
   },
-  "total_export_time_s": 415.7
+  "total_export_time_s": 344.3
 }

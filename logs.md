@@ -162,14 +162,28 @@ Running log of what was built, measured, and discovered in each version.
 
 ---
 
-## v2.5 — Quantize & Speed Up (Run 1 Findings — Naive INT8 Rejected)
-- **Status:** In progress — FP32 ONNX export verified (`max_abs_diff = 8e-6`); **naive dynamic `QInt8` rejected (`Spearman r = 0.1814`)**.
+## v2.5.0 — Quantize & Speed Up (DONE — `MatMulNBits` Weight-Only INT8 Winner)
+- **Status:** Done & tagged `v2.5.0`.
 - **Reports:** `reports/v2_5_benchmark.{json,md}`, `reports/export_meta.json`.
-- **Run 1 measurements (`50` samples, `max_length=512`, Kaggle CPU):**
-  - **ONNX FP32:** `5,893.2 MB` total (`4.4 MB` graph + `5.8 GB` external data), load `17.66s`, `5,296.6 ms/fn`, peak RAM `5,895.2 MB`, `sanity_diff = 8e-6` (bit-exact vs PyTorch!).
-  - **Naive Dynamic `QInt8` (all ops):** `1,479.8 MB` (`3.98×` smaller), load `8.64s`, `3,633.5 ms/fn` (`1.46×` faster), peak RAM `2,783.2 MB` (`2.1×` less) — **BUT `Spearman r = 0.1814`, `max_abs_margin_diff = 6.16`** (destroyed ranking!).
-  - **SQLite hash cache lookup:** **`0.036 ms/fn`** (`~100,000×` faster than model inference).
+- **Production Offline Model:** `models/qwen_v2_5_onnx/model_int8_wo.onnx` (+ `.onnx.data`, `tokenizer/`).
+- **Full quantization comparison (`50` samples, `max_length=512`, Kaggle CPU):**
+
+| Model | Total Disk (MB) | Load (s) | ms/fn (CPU) | Peak RAM (MB) | Spearman `r` vs FP32 | Mean Prob Diff | Status |
+|---|---:|---:|---:|---:|---:|---:|---|
+| ONNX FP32 | 5,893.2 | 40.62 | 6,694.4 | 5,887.5 | 1.0000 | 0.0000 | Reference |
+| Naive `QInt8` (Run 1) | 1,479.8 | 8.64 | 3,633.5 | 2,783.2 | 0.1814 | 0.1242 | Rejected |
+| Safe `QUInt8` (Run 2) | 2,144.4 | 13.20 | 5,012.3 | 2,122.4 | 0.8339 | 0.1009 | Fallback |
+| **`MatMulNBits` INT8 WO** | **2,300.6** | **11.57** | 10,039.4 | **2,584.2** | **0.9991** | **0.0030** | **Winner** |
+
+- **Speed primitives verified:**
+  - **SQLite hash cache lookup:** **`0.036 ms/fn`** (`~278,000×` faster than model inference).
   - **Keyword-gated rules:** skipped **`98.2%`** of rule categories on average.
-- **Fix pushed for Run 2:** Updated `ml/merge_and_export_onnx.py` + `ml/benchmark_v2_5_cpu.py` to test:
-  1. **Safe asymmetric `QUInt8`** (`MatMul` only, excluding `score`, `embed`, `norm`, `layers.0`, `layers.27`).
-  2. **Block-wise weight-only INT8 (`MatMulNBits`, `block_size=32`)** — keeps activations in FP32 to preserve `Spearman r > 0.99`.
+- **Architectural takeaway for `v2.6`:**
+  - **Pre-commit (`--staged`):** secrets + keyword-gated rules only (**instant, <1s**).
+  - **Pre-push (`--range`):** cached `MatMulNBits` INT8 model **only on changed functions** (unchanged functions hit SQLite cache in `0.036 ms/fn`; `2.58 GB` RAM & `2.3 GB` disk with **`r = 0.9991`** accuracy).
+
+---
+
+## Next: v2.6 — Offline Product & Git Hooks
+- Build `codeshield init`, `codeshield scan --staged`, `codeshield scan --range <base>..<head>`, and `codeshield scan --all`.
+- Secrets (Gitleaks / redacted patterns), offline OSV dependency lookup, CWE fix templates, binary/archive safety, SQLite scan history, false-alarm suppression with reason, terminal/JSON/SARIF/PDF reports.

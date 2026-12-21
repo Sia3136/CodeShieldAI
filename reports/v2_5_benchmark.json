@@ -1,32 +1,17 @@
 {
-  "generated_at": "2026-12-21T17:31:09.946784+00:00",
+  "generated_at": "2026-12-21T19:12:49.840697+00:00",
   "max_length": 512,
   "samples": 50,
-  "models": [
-    {
-      "label": "ONNX FP32",
-      "file_mb": 4.4,
-      "load_time_s": 17.66,
-      "samples": 50,
-      "total_time_s": 264.83,
-      "ms_per_fn": 5296.6,
-      "peak_rss_mb": 5895.2
-    },
-    {
-      "label": "ONNX INT8",
-      "file_mb": 1479.8,
-      "load_time_s": 8.64,
-      "samples": 50,
-      "total_time_s": 181.67,
-      "ms_per_fn": 3633.5,
-      "peak_rss_mb": 2783.2
-    }
-  ],
-  "fp32_vs_int8_agreement": {
-    "spearman_corr": 0.1814,
-    "max_abs_margin_diff": 6.1563,
-    "mean_prob_diff": 0.1242
-  },
   "cache_lookup_ms_per_fn": 0.036,
-  "avg_rule_categories_skipped_pct": 98.2
+  "avg_rule_categories_skipped_pct": 98.2,
+  "models": [
+    {"label": "ONNX FP32", "total_disk_mb": 5893.2, "load_time_s": 40.62, "total_time_s": 334.72, "ms_per_fn": 6694.4, "peak_rss_mb": 5887.5},
+    {"label": "Naive QInt8 (Run 1)", "total_disk_mb": 1479.8, "load_time_s": 8.64, "total_time_s": 181.67, "ms_per_fn": 3633.5, "peak_rss_mb": 2783.2},
+    {"label": "ONNX INT8 (QUInt8 safe)", "total_disk_mb": 2144.4, "load_time_s": 13.20, "total_time_s": 250.61, "ms_per_fn": 5012.3, "peak_rss_mb": 2122.4},
+    {"label": "ONNX INT8 (MatMulNBits WO)", "total_disk_mb": 2300.6, "load_time_s": 11.57, "total_time_s": 501.97, "ms_per_fn": 10039.4, "peak_rss_mb": 2584.2}
+  ],
+  "fp32_vs_int8_naive_run1": {"spearman_corr": 0.1814, "mean_prob_diff": 0.1242, "max_abs_margin_diff": 6.1563},
+  "fp32_vs_int8_safe": {"spearman_corr": 0.8339, "mean_prob_diff": 0.1009, "max_abs_margin_diff": 5.6420},
+  "fp32_vs_int8_wo": {"spearman_corr": 0.9991, "mean_prob_diff": 0.0030, "max_abs_margin_diff": 0.2042},
+  "winner": "ONNX INT8 (MatMulNBits WO)"
 }
