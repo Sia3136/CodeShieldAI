@@ -47,7 +47,7 @@ def main():
     parser.add_argument("--adapter-dir", type=Path, required=True)
     parser.add_argument("--model-name", type=str, default="Qwen/Qwen2.5-Coder-1.5B")
     parser.add_argument("--out-dir", type=Path, default=Path("/kaggle/working/qwen_v2_5_onnx"))
-    parser.add_argument("--opset", type=int, default=17)
+    parser.add_argument("--opset", type=int, default=18)
     parser.add_argument("--save-merged-hf", action="store_true", help="Also save full merged HF checkpoint (~6 GB).")
     parser.add_argument("--skip-fp32-after-quant", action="store_true", help="Delete FP32 ONNX after INT8 to save disk.")
     args = parser.parse_args()
@@ -127,6 +127,7 @@ def main():
     print(f"  Excluding {len(sensitive_nodes)} sensitive nodes from INT8 quantization.", flush=True)
 
     # 3a) Safe asymmetric QUInt8 (MatMul only, sensitive layers kept FP32)
+    # use_external_data_format=True avoids protobuf's 2 GB serialization limit.
     int8_path = args.out_dir / "model_int8.onnx"
     quantize_dynamic(
         model_input=str(fp32_path),
@@ -136,11 +137,15 @@ def main():
         per_channel=False,
         reduce_range=False,
         nodes_to_exclude=sensitive_nodes,
+        use_external_data_format=True,
     )
     int8_mb = dir_size_mb(int8_path)
-    print(f"  Quantized ONNX INT8 (safe QUInt8): {int8_path} ({int8_mb} MB)", flush=True)
+    int8_ext = Path(str(int8_path) + ".data")
+    if int8_ext.exists():
+        int8_mb = round(int8_mb + dir_size_mb(int8_ext), 1)
+    print(f"  Quantized ONNX INT8 (safe QUInt8): {int8_path} ({int8_mb} MB total)", flush=True)
 
-    # 3b) Also export weight-only INT8 (RTN block-wise via onnxruntime MatMulNBits) if available — preserves r > 0.99!
+    # 3b) Also export weight-only INT8 (RTN block-wise via onnxruntime MatMulNBits) — preserves r > 0.99!
     int8_wo_path = args.out_dir / "model_int8_wo.onnx"
     int8_wo_mb = 0.0
     try:
@@ -153,9 +158,12 @@ def main():
             accuracy_level=4,
         )
         q.process()
-        q.model.save_model_to_file(str(int8_wo_path), use_external_data_format=False)
+        q.model.save_model_to_file(str(int8_wo_path), use_external_data_format=True)
         int8_wo_mb = dir_size_mb(int8_wo_path)
-        print(f"  Quantized ONNX INT8 weight-only (MatMulNBits): {int8_wo_path} ({int8_wo_mb} MB)", flush=True)
+        wo_ext = Path(str(int8_wo_path) + ".data")
+        if wo_ext.exists():
+            int8_wo_mb = round(int8_wo_mb + dir_size_mb(wo_ext), 1)
+        print(f"  Quantized ONNX INT8 weight-only (MatMulNBits): {int8_wo_path} ({int8_wo_mb} MB total)", flush=True)
     except Exception as e:
         print(f"  [WARN] MatMulNBits weight-only INT8 skipped: {e}", flush=True)
 
