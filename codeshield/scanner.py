@@ -112,6 +112,13 @@ def collect_all_targets(repo_root: Path) -> List[Tuple[str, bytes]]:
 def _run_rule_engine(code: str, rel_path: str) -> List[Dict[str, Any]]:
     from hybrid_detection import rule_based_scan
     from scan_cache import matching_rule_categories
+    from .secrets import redact_secret
+    import re as _re
+
+    ext = Path(rel_path).suffix.lower()
+    # Skip prose/markup/CSS/notebook files for code rules (secrets still run on all files!)
+    if ext in {".md", ".rst", ".html", ".htm", ".css", ".ipynb"}:
+        return []
 
     # Keyword gate: skip rule engine if no risky keywords exist in file
     if not matching_rule_categories(code) and not rel_path.lower().endswith(
@@ -124,6 +131,14 @@ def _run_rule_engine(code: str, rel_path: str) -> List[Dict[str, Any]]:
     for h in raw_hits:
         sev = str(h.get("severity", "LOW")).upper()
         cwe = str(h.get("cwe_id", "CWE-000"))
+        snippet = str(h.get("content", ""))[:180]
+        # Never expose plaintext hardcoded secrets from rule-engine hits
+        if cwe == "CWE-312":
+            snippet = _re.sub(
+                r"""([=:]\s*["'])([^"']{6,})(["'])""",
+                lambda m: f"{m.group(1)}{redact_secret(m.group(2))}{m.group(3)}",
+                snippet,
+            )
         action = "BLOCK" if sev == "CRITICAL" else "WARN"
         out.append({
             "rule_id": f"RULE-{cwe}",
@@ -132,7 +147,7 @@ def _run_rule_engine(code: str, rel_path: str) -> List[Dict[str, Any]]:
             "severity": sev,
             "file": rel_path,
             "line": int(h.get("line", 1)),
-            "snippet": str(h.get("content", ""))[:180],
+            "snippet": snippet,
             "message": h.get("description", ""),
             "fix": h.get("fix") or get_fix_template(cwe),
             "source": "rule-engine",

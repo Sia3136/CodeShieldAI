@@ -229,3 +229,14 @@ Running log of what was built, measured, and discovered in each version.
 - Added `ignoreCommand` to `frontend/vercel.json` (`4e57ba8`) so Vercel skips redeploys when pushes don't touch `frontend/`.
 - Root cleaned (`v2_4_ratio_1_5_final.zip` moved to `models/`).
 - **CodeShield v3 roadmap** added to `plan.md` (real-repo benchmarks, PyVul/JsVul ML models, JS/TS taint + ML line explainability, wheel/VS Code packaging).
+
+---
+
+## v3.1.0 — Real-Repo Benchmarks & Rule Tuning (DONE)
+- **Status:** Done & tagged `v3.1.0`.
+- **Report:** `reports/v3_1_real_repo_eval.md`.
+- **Real-repo before → after (100% offline):**
+  - **PyGoat:** `47 → 18` findings (**`-62%` noise**), `17.79s → 3.01s` (**`5.9×` faster**), all real critical hits + 4 `python-taint` flows preserved.
+  - **NodeGoat:** `43 → 8` findings (**`-81%` noise**), `6.85s → 1.30s` (**`5.3×` faster**), **8/8 real/redacted hits** (all 3 `eval(req.body.*)`, `server.key`, `cookieSecret`, `zapApiKey`, test password).
+- **Fixes shipped:** skip `vendor/` & `*.min.{js,css}` assets; skip code rules on `.md/.html/.css/.ipynb` (keeping secret scan active); exclude static `require("../...")` / CSS `url("../...")` from `CWE-22`; exclude SQL queries & `{{ ... }}` placeholders from `CWE-312`/`CS-SEC-ASSIGN`; redact `RULE-CWE-312` snippets; fail closed on missing `--repo` (`996e83c`).
+- **Regression tests:** `v2.6`, `v2.7`, and `v2.8` all **PASSED**.

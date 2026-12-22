@@ -34,7 +34,7 @@ SECRET_PATTERNS: List[Tuple[str, str, str, re.Pattern]] = [
     ),
 ]
 
-PLACEHOLDER_HINTS = ("example", "placeholder", "your_", "changeme", "dummy", "fake", "sample", "xxxx", "<", "${")
+PLACEHOLDER_HINTS = ("example", "placeholder", "your_", "changeme", "dummy", "fake", "sample", "xxxx", "<", "${", "{{", "}}")
 
 
 def redact_secret(value: str) -> str:

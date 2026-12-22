@@ -902,8 +902,8 @@ def _scan_generic(code: str, fname: str) -> List[Dict[str, Any]]:
         if secret_pattern.search(stripped):
             match = secret_pattern.search(stripped)
             key_name = match.group(1)
-            # Avoid flagging environment variable lookups
-            if not re.search(r'(os\.getenv|os\.environ|process\.env|getenv|env\[|ENV\[|config\[|settings\.)', stripped, re.IGNORECASE):
+            # Avoid flagging environment variable lookups, SQL queries, or template placeholders
+            if not re.search(r'(os\.getenv|os\.environ|process\.env|getenv|env\[|ENV\[|config\[|settings\.|SELECT\s+.*FROM|WHERE\s+|\{\{)', stripped, re.IGNORECASE):
                 findings.append(_finding(
                     "CWE-312", f"Hardcoded Secret: {key_name}", "HIGH", i, stripped,
                     f"A hardcoded `{key_name}` was detected in source code. "
@@ -913,12 +913,14 @@ def _scan_generic(code: str, fname: str) -> List[Dict[str, Any]]:
 
         # --- Path traversal ---
         if re.search(r'\.\./|\.\.\\', stripped):
-            if re.search(r'(open|read|write|include|require|import|load|file)', stripped, re.IGNORECASE):
-                findings.append(_finding(
-                    "CWE-22", "Path Traversal (../ in File Operation)", "HIGH", i, stripped,
-                    "Using `../` in file paths can allow attackers to access files outside the intended directory.",
-                    "Resolve and validate the canonical path. Ensure it starts with the expected base directory."
-                ))
+            if re.search(r'(open|read|write|include|load|file)', stripped, re.IGNORECASE):
+                # Skip static module imports (require("../...")) and CSS url("../...")
+                if not re.search(r'(require\s*\(\s*["\']|url\s*\(\s*["\']?|\bimport\s+)', stripped):
+                    findings.append(_finding(
+                        "CWE-22", "Path Traversal (../ in File Operation)", "HIGH", i, stripped,
+                        "Using `../` in file paths can allow attackers to access files outside the intended directory.",
+                        "Resolve and validate the canonical path. Ensure it starts with the expected base directory."
+                    ))
 
         # --- SSRF ---
         if re.search(r'(fetch|requests\.get|requests\.post|urllib|http\.get|axios)\s*\(', stripped, re.IGNORECASE):
