@@ -168,6 +168,8 @@ def run_scan(
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()
     repo_root = repo_root.resolve()
+    if not repo_root.exists():
+        raise FileNotFoundError(f"Repository path does not exist: {repo_root}")
     store = LocalStore(db_path)
     suppressions = store.get_suppressions()
 

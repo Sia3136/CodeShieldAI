@@ -60,16 +60,20 @@ def cmd_scan(args: argparse.Namespace) -> int:
     else:
         mode = "all"
 
-    result = run_scan(
-        mode=mode,
-        repo_root=Path(args.repo),
-        rev_range=args.range,
-        use_model=args.use_model,
-        model_dir=Path(args.model_dir),
-        db_path=Path(args.db),
-        time_limit_s=args.timeout,
-        strict_threshold=args.strict,
-    )
+    try:
+        result = run_scan(
+            mode=mode,
+            repo_root=Path(args.repo),
+            rev_range=args.range,
+            use_model=args.use_model,
+            model_dir=Path(args.model_dir),
+            db_path=Path(args.db),
+            time_limit_s=args.timeout,
+            strict_threshold=args.strict,
+        )
+    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
 
     if args.format == "pdf":
         out_path = Path(args.out or "codeshield_report.pdf")
