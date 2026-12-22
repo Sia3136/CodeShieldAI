@@ -240,3 +240,31 @@ Running log of what was built, measured, and discovered in each version.
   - **NodeGoat:** `43 → 8` findings (**`-81%` noise**), `6.85s → 1.30s` (**`5.3×` faster**), **8/8 real/redacted hits** (all 3 `eval(req.body.*)`, `server.key`, `cookieSecret`, `zapApiKey`, test password).
 - **Fixes shipped:** skip `vendor/` & `*.min.{js,css}` assets; skip code rules on `.md/.html/.css/.ipynb` (keeping secret scan active); exclude static `require("../...")` / CSS `url("../...")` from `CWE-22`; exclude SQL queries & `{{ ... }}` placeholders from `CWE-312`/`CS-SEC-ASSIGN`; redact `RULE-CWE-312` snippets; fail closed on missing `--repo` (`996e83c`).
 - **Regression tests:** `v2.6`, `v2.7`, and `v2.8` all **PASSED**.
+
+---
+
+## v3.1.1 — C/C++ Rule Fixes, Fix Templates, Tree-sitter, Ablation, CI & GitHub Releases (DONE)
+- **GitHub Releases published:** [`v1.0.0`](https://github.com/Sia3136/CodeShieldAI/releases/tag/v1.0.0) and [`v2.8.0`](https://github.com/Sia3136/CodeShieldAI/releases/tag/v2.8.0) (Complete CodeShield v2 Release) via `gh` CLI `2.108.0`.
+- **Installed:** `tree-sitter`, `tree-sitter-c`, `tree-sitter-cpp` (AST function splitting verified on all C targets).
+- **Shipped:**
+  - `codeshield/gates.py`: skip `target/` & `.d` depfiles.
+  - `backend/hybrid_detection.py`: cleared C/C++ FPs (`const char[]` format strings, `= NULL` init, constant/numeric-macro `malloc`, `if (ptr == NULL) ... return` guarded `CWE-416`); added `CWE-190`, `CWE-787` (`memcpy`/`memmove`), `CWE-415`, `CWE-416`, `CWE-369`, `CWE-674`, and `CWE-400`.
+  - `ml/scan_cache.py`: added `memory_safety` keywords (`malloc`/`calloc`/`realloc`/`free(`) and `memcpy`/`memmove`.
+  - `codeshield/fixes.py`: added `CWE-190/369/400/401/415/416/476/674/787` templates and expanded `CWE-120`.
+  - `codeshield/scanner.py`: explicit warning when `--use-model` falls back to whole-file mode without Tree-sitter.
+  - `ml/eval_v2_8.py`: skip rewriting timestamp-only diffs when results are unchanged.
+  - `codeshield/tests/test_v3_1_rules.py` + `.github/workflows/codeshield-tests.yml` (all 4 offline suites PASS).
+  - `CHANGELOG.md`, `docs/Guidelines.md` move, `pygoat_report.pdf` → gitignored `reports/samples/`.
+- **Verified across 8 real repos (`reports/v3_1_real_repo_eval.md`):**
+  - `DVCP`: `6 (0 real) → 103` hits (`0` FPs on `target/`/`.d`), `44.22s → 3.69s` (**`12×` faster**); `dvcp.c`: `0 → 11` real hits; `dvcp_patched.c`: **`1` hit** (`CWE-190` line 95 real residual underflow).
+  - `vulnserver`: `12 → 9` (`9/9` real `strcpy`, **`0` FPs**), `0.25s`.
+  - `vulnerable-c-and-cpp`: `3 → 6` (all real, **`0` FPs**), `0.30s`.
+  - `antirez/sds` *(clean C lib)*: **`PASS`, `0` findings**, `0.46s`.
+  - `DVWA` (PHP): **`BLOCK`, `94` findings**, `17.19s` (caught SQLi + `eval()`, noted noisy static DDL `mysqli_query`).
+  - `PyGoat` (`18`, `5.50s`) & `NodeGoat` (`8`, `6.02s`): zero regressions.
+- **Tree-sitter function-level & comment-stripped ML ablation (`T=1.35`, `warn=0.745`, `strict=0.820`):**
+  - `dvcp.c:ProcessImage`: whole-file `0.4211` → fn-level **`0.7658`** (`WARN`) → no-comments `0.6680` (`delta=-0.0978`).
+  - `dvcp_patched.c:ProcessImage`: whole-file `0.2902` → fn-level **`0.7899`** (`WARN`) → no-comments `0.6745` (`delta=-0.1154`).
+  - `vulnserver.c:ConnectionHandler`: **`0.8543`** raw & no-comments (`WARN(strict)`, `delta=0.0000`).
+  - `vulnserver.c:Function1`: `0.0110` raw & no-comments (confirms length bias on tiny 3-line `strcpy`).
+  - `program3.c:main`: **`0.8451`** raw (`WARN(strict)`) → `0.6829` no-comments (`delta=-0.1622`).

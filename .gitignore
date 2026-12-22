@@ -32,3 +32,4 @@ tokenize_meta.json
 .DS_Store
 dist/
 build/
+reports/samples/

@@ -205,6 +205,7 @@ def run_scan(
     py_files_for_taint: Dict[str, str] = {}
     files_scanned = 0
     suppressed_count = 0
+    warned_whole_file = False
 
     for rel_path, blob in targets:
         if time.perf_counter() - t0 >= time_limit_s:
@@ -262,6 +263,13 @@ def run_scan(
                 funcs = parse_functions_from_code(code, file_path=rel_path)
                 thresh = model.strict_threshold if strict_threshold else model.warn_threshold
                 for fn in funcs:
+                    if not fn.parsed_by_ast and not warned_whole_file:
+                        print(
+                            "[codeshield] warning: tree-sitter C/C++ parser unavailable or found no functions; "
+                            "falling back to whole-file ML scoring. Install tree-sitter, tree-sitter-c, tree-sitter-cpp.",
+                            file=sys.stderr,
+                        )
+                        warned_whole_file = True
                     if time.perf_counter() - t0 >= time_limit_s:
                         unscanned.append({"file": f"{rel_path}:{fn.start_line}", "reason": "timeout"})
                         break

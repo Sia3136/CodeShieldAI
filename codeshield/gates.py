@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 SKIP_DIRS = {
     ".git", "node_modules", "venv", ".venv", "__pycache__",
-    "dist", "build", "data", "models", ".next", ".pytest_cache", "vendor",
+    "dist", "build", "target", "data", "models", ".next", ".pytest_cache", "vendor",
 }
 
 ARCHIVE_EXTS = {".zip", ".whl", ".jar", ".egg", ".tar", ".gz", ".tgz"}
@@ -48,7 +48,7 @@ def should_skip_path(rel_path: str) -> bool:
     if ".." in parts:
         return True
     name_low = parts[-1].lower()
-    if name_low.endswith((".min.js", ".min.css", ".map")):
+    if name_low.endswith((".min.js", ".min.css", ".map", ".d")):
         return True
     return False
 

@@ -10,7 +10,7 @@ tested and extended without touching the ML pipeline.
 """
 
 import re
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Tuple
 
 # ---------------------------------------------------------------------------
 # Severity weights for risk score calculation
@@ -470,21 +470,122 @@ def _scan_iac(code: str, fname: str) -> List[Dict[str, Any]]:
 # C/C++ Scanner
 # ---------------------------------------------------------------------------
 
+def _is_const_alloc_expr(expr: str, const_macros: Optional[set] = None) -> bool:
+    """Return True if a malloc/calloc size expression uses only integer literals, numeric macros, and sizeof(...)."""
+    cleaned = re.sub(r'\bsizeof\s*\([^)]*\)', '8', expr)
+    if const_macros:
+        for name in const_macros:
+            cleaned = re.sub(rf'\b{re.escape(name)}\b', '8', cleaned)
+    cleaned = re.sub(r'\b(unsigned|signed|int|long|short|char|size_t|u?int\d+_t)\b', '', cleaned)
+    return bool(re.fullmatch(r'[\d\s\+\-\*/\(\)uUlL]+', cleaned.strip()))
+
+
+def _extract_balanced_call(line: str, fn_pattern: str) -> Optional[Tuple[str, str]]:
+    """Match `fn_name(<balanced parens>)` returning `(fn_name, arg_text)`."""
+    m = re.search(rf'\b({fn_pattern})\s*\(', line)
+    if not m:
+        return None
+    fn_name = m.group(1)
+    start = m.end()
+    depth = 1
+    i = start
+    while i < len(line) and depth > 0:
+        if line[i] == "(":
+            depth += 1
+        elif line[i] == ")":
+            depth -= 1
+        i += 1
+    if depth != 0:
+        return None
+    return fn_name, line[start:i - 1].strip()
+
+
 def _scan_cpp(code: str) -> List[Dict[str, Any]]:
     findings = []
     lines = code.splitlines()
 
     unsafe_copy = re.compile(r'\b(strcpy|strcat|gets|sprintf|scanf|vsprintf|wcscpy|wcscat)\s*\(')
-    format_string = re.compile(r'\b(printf|fprintf|sprintf|syslog)\s*\(\s*[^"\']+\s*\)')
+    format_string = re.compile(r'\b(printf|fprintf|sprintf|syslog)\s*\(\s*([^"\',)]+)(?:\s*,\s*.*)?\)')
     system_call = re.compile(r'\bsystem\s*\(')
+    const_fmt_decl = re.compile(r'\bconst\s+char\s*(?:\*\s*(\w+)|(\w+)\s*\[[^\]]*\])\s*=\s*"')
+    malloc_call = re.compile(r'\b(malloc|realloc)\s*\(([^;]+?)\)')
+    size_arith_assign = re.compile(r'\b(?:unsigned\s+|signed\s+|const\s+)*(?:int|long|short|size_t|u?int\d+_t)\s+(\w+)\s*=\s*([^;]+[\+\-\*][^;]+);')
+    memcpy_call = re.compile(r'\b(memcpy|memmove)\s*\(\s*([^,]+),\s*([^,]+),\s*([^)]+)\)')
+    free_call = re.compile(r'\bfree\s*\(\s*([A-Za-z_]\w*)\s*\)')
+    div_expr = re.compile(r'(?<![/\*])/(?![/\*=])\s*([A-Za-z_]\w*(?:\s*(?:->|\.)\s*[A-Za-z_]\w*)?)')
+    func_def = re.compile(r'^\s*(?:static\s+|inline\s+|extern\s+)*(?:unsigned\s+|const\s+|struct\s+)*[A-Za-z_]\w*\s*\*?\s*([A-Za-z_]\w*)\s*\([^;]*\)\s*\{?\s*$')
+
+    # Pre-scan constant literal format strings and numeric #define macros
+    const_fmt_vars = set()
+    const_num_macros = set()
+    num_macro_re = re.compile(r'^\s*#define\s+([A-Z][A-Z0-9_]*)\s+\(?[\d\s\+\-\*xXa-fA-FuUlL]+\)?\s*(?://.*|/\*.*\*/)?$')
+    for line in lines:
+        m_fmt = const_fmt_decl.search(line)
+        if m_fmt:
+            const_fmt_vars.add(m_fmt.group(1) or m_fmt.group(2))
+        m_num = num_macro_re.match(line)
+        if m_num:
+            const_num_macros.add(m_num.group(1))
+
+    # Lightweight per-function state for free/double-free/UAF, recursion, and allocation arithmetic.
+    in_comment_block = False
+    current_func: Optional[str] = None
+    brace_depth = 0
+    func_start_depth = 0
+    func_has_if_return = False
+    func_self_called_uncond = False
+    freed_vars: Dict[str, int] = {}
+    recent_size_vars: Dict[str, Tuple[int, str]] = {}
+    alloc_vars: Dict[str, str] = {}
 
     for i, line in enumerate(lines, 1):
         stripped = line.strip()
-        if stripped.startswith("//") or stripped.startswith("/*"):
+        if in_comment_block:
+            if "*/" in stripped:
+                in_comment_block = False
+            continue
+        if stripped.startswith("/*"):
+            if "*/" not in stripped:
+                in_comment_block = True
+            continue
+        if stripped.startswith("//") or stripped.startswith("#"):
             continue
 
-        if unsafe_copy.search(line):
-            func = unsafe_copy.search(line).group(1)
+        # Strip inline // comments before code checks
+        code_line = re.sub(r'//.*$', '', line)
+        # Strip string literals for arithmetic/division/free heuristics
+        no_str_line = re.sub(r'"(?:\\.|[^"\\])*"', '""', code_line)
+
+        # Track function entry/exit roughly via brace depth
+        if current_func is None:
+            m_fn = func_def.match(code_line)
+            if m_fn and m_fn.group(1) not in {"if", "for", "while", "switch", "else", "return"}:
+                if "{" in code_line or (i < len(lines) and "{" in lines[i]):
+                    current_func = m_fn.group(1)
+                    func_start_depth = brace_depth
+                    func_has_if_return = False
+                    func_self_called_uncond = False
+                    freed_vars = {}
+                    recent_size_vars = {}
+                    alloc_vars = {}
+
+        if current_func is not None:
+            if re.search(r'\bif\s*\(', no_str_line):
+                func_has_if_return = True
+            # Check direct recursive call inside function body (after its signature line)
+            if brace_depth > func_start_depth and re.search(rf'\b{re.escape(current_func)}\s*\(', no_str_line):
+                if not func_has_if_return and not func_self_called_uncond:
+                    func_self_called_uncond = True
+                    findings.append(_finding(
+                        "CWE-674", f"Uncontrolled Recursion in {current_func}()", "HIGH", i, stripped,
+                        f"`{current_func}()` calls itself without an apparent base case or depth guard, risking stack exhaustion.",
+                        "Add an explicit base case and maximum recursion depth limit, or convert to an iterative loop."
+                    ))
+
+        # --- Classic unsafe buffer functions (CWE-120) ---
+        m_copy = unsafe_copy.search(code_line)
+        if m_copy:
+            func = m_copy.group(1)
             findings.append(_finding(
                 "CWE-120", f"Unsafe Buffer Function: {func}()", "CRITICAL", i, stripped,
                 f"`{func}()` does not check buffer boundaries and can cause stack/heap buffer overflows.",
@@ -493,34 +594,144 @@ def _scan_cpp(code: str) -> List[Dict[str, Any]]:
                 "Always pass the destination buffer size."
             ))
 
-        if format_string.search(line):
-            findings.append(_finding(
-                "CWE-134", "Format String Vulnerability", "HIGH", i, stripped,
-                "Passing a user-controlled string as the format argument allows format string attacks.",
-                "Always use a literal format string: `printf(\"%s\", user_input)` instead of `printf(user_input)`."
-            ))
+        # --- Format string (CWE-134), skipping const char[] literal format vars ---
+        m_fmt_call = format_string.search(no_str_line)
+        if m_fmt_call:
+            fmt_fn = m_fmt_call.group(1)
+            fmt_arg = m_fmt_call.group(2).strip()
+            # Ignore fprintf(stderr, "...") / sprintf(buf, "...") where 1st arg is stream/buf and 2nd is literal
+            is_const_var = fmt_arg in const_fmt_vars
+            is_stream_or_buf_with_literal = (
+                fmt_fn in {"fprintf", "sprintf"}
+                and bool(re.search(rf'\b{fmt_fn}\s*\([^,]+,\s*"', code_line))
+            )
+            if fmt_arg != '""' and not is_const_var and not is_stream_or_buf_with_literal:
+                findings.append(_finding(
+                    "CWE-134", "Format String Vulnerability", "HIGH", i, stripped,
+                    "Passing a non-constant string as the format argument allows format string attacks.",
+                    "Always use a literal format string: `printf(\"%s\", user_input)` instead of `printf(user_input)`."
+                ))
 
-        if system_call.search(line):
+        # --- OS Command Injection (CWE-78) ---
+        if system_call.search(no_str_line):
             findings.append(_finding(
                 "CWE-78", "OS Command Injection via system()", "CRITICAL", i, stripped,
                 "`system()` passes the command to the shell, enabling command injection if any part is user-controlled.",
                 "Use `execve()` with an argument array instead of `system()`. Never pass user input to shell commands."
             ))
 
-        if re.search(r'\bmalloc\s*\(.*\*.*\)', line) and re.search(r'\bint\b', line):
+        # --- Track non-constant size arithmetic for CWE-190 ---
+        m_sz = size_arith_assign.search(no_str_line)
+        if m_sz:
+            var_name, expr = m_sz.group(1), m_sz.group(2).strip()
+            if not _is_const_alloc_expr(expr, const_num_macros):
+                recent_size_vars[var_name] = (i, expr)
+
+        # --- Integer overflow / underflow in malloc/realloc (CWE-190) ---
+        m_alloc = _extract_balanced_call(no_str_line, r'malloc|realloc')
+        if m_alloc:
+            alloc_fn, arg_expr = m_alloc
+            # Remember allocated pointer -> size expression
+            m_lhs = re.search(r'\b([A-Za-z_]\w*)\s*=\s*(?:\([^)]*\)\s*)?' + alloc_fn, no_str_line)
+            if m_lhs:
+                alloc_vars[m_lhs.group(1)] = arg_expr
+            prev_window = "\n".join(lines[max(0, i - 8):i - 1])
+            is_overflow_guarded = bool(re.search(r'\b(SIZE_MAX|INT_MAX|UINT_MAX|SSIZE_MAX)\b', prev_window))
+            if not _is_const_alloc_expr(arg_expr, const_num_macros) and not is_overflow_guarded:
+                if re.search(r'[\+\-\*]', arg_expr):
+                    findings.append(_finding(
+                        "CWE-190", f"Unchecked Arithmetic in {alloc_fn}() Size", "HIGH", i, stripped,
+                        f"Computing `{alloc_fn}({arg_expr})` without overflow/underflow checks can produce an undersized allocation.",
+                        "Validate operands with `size_t` overflow guards (e.g., `if (a > SIZE_MAX - b)` or `a >= b`) or use `calloc(n, elem_size)`."
+                    ))
+                elif arg_expr in recent_size_vars:
+                    sz_line, sz_expr = recent_size_vars[arg_expr]
+                    has_range_check = bool(re.search(rf'\bif\s*\([^)]*\b{re.escape(arg_expr)}\b\s*(?:>|<|>=|<=)', prev_window))
+                    if i - sz_line <= 10 and not has_range_check:
+                        findings.append(_finding(
+                            "CWE-190", f"Potential Integer Overflow/Underflow Feeding {alloc_fn}()", "HIGH", i, stripped,
+                            f"`{arg_expr}` (`{sz_expr}` at line {sz_line}) is passed to `{alloc_fn}()` without an obvious overflow/bounds check.",
+                            "Validate arithmetic before allocation using `size_t` overflow checks (or `calloc(n, size)`) and verify `size > 0`."
+                        ))
+
+        # --- Unbounded memcpy/memmove without visible bounds check (CWE-787) ---
+        m_mc = memcpy_call.search(no_str_line)
+        if m_mc:
+            dst, _src, copy_len = m_mc.group(2).strip(), m_mc.group(3).strip(), m_mc.group(4).strip()
+            prev_window = "\n".join(lines[max(0, i - 12):i - 1])
+            dst_size = alloc_vars.get(dst, "")
+            has_bounds_check = bool(re.search(r'\bif\s*\([^\n]*(?:>=|<=|<|>)', prev_window)) and (
+                (dst_size and dst_size in prev_window) or copy_len in prev_window or dst in prev_window
+            )
+            if not has_bounds_check and dst in alloc_vars and not _is_const_alloc_expr(dst_size, const_num_macros):
+                findings.append(_finding(
+                    "CWE-787", f"Potentially Unbounded {m_mc.group(1)}()", "HIGH", i, stripped,
+                    f"`{m_mc.group(1)}()` writes `{copy_len}` bytes into dynamically sized `{dst}` (`{dst_size}`) without a visible bounds check.",
+                    "Verify destination allocation size is `>= copy_len` before calling `memcpy`/`memmove`."
+                ))
+
+        # --- Free tracking: double-free (CWE-415) & post-free access (CWE-416) ---
+        m_free = free_call.search(no_str_line)
+        if m_free:
+            ptr = m_free.group(1)
+            if ptr in freed_vars:
+                # Ignore explicit free(NULL) guard on same line or immediately preceding line
+                findings.append(_finding(
+                    "CWE-415", f"Potential Double Free: {ptr}", "CRITICAL", i, stripped,
+                    f"`free({ptr})` was already called on line {freed_vars[ptr]} without resetting `{ptr} = NULL` or reassigning it.",
+                    f"Set `{ptr} = NULL;` immediately after `free({ptr})` so a subsequent free is a safe no-op."
+                ))
+            else:
+                freed_vars[ptr] = i
+        else:
+            # Reset freed status when pointer is assigned NULL or a new allocation
+            for ptr in list(freed_vars.keys()):
+                if re.search(rf'\b{re.escape(ptr)}\s*=\s*(?:NULL|nullptr|0|\([^)]*\)\s*malloc|malloc|calloc|realloc)\b', no_str_line):
+                    freed_vars.pop(ptr, None)
+                elif re.search(rf'\b{re.escape(ptr)}\s*(?:\[|->)', no_str_line):
+                    prev_uaf = "\n".join(lines[max(0, i - 10):i - 1])
+                    null_return_guarded = bool(
+                        re.search(rf'\bif\s*\(\s*{re.escape(ptr)}\s*==\s*(?:NULL|nullptr|0)\s*\)', prev_uaf)
+                        and re.search(r'\breturn\b', prev_uaf)
+                    )
+                    if not null_return_guarded:
+                        findings.append(_finding(
+                            "CWE-416", f"Potential Use-After-Free: {ptr}", "HIGH", i, stripped,
+                            f"`{ptr}` is accessed after `free({ptr})` on line {freed_vars[ptr]} without reassignment.",
+                            f"Do not access `{ptr}` after freeing it; set `{ptr} = NULL;` immediately after `free()`."
+                        ))
+                    freed_vars.pop(ptr, None)
+
+        # --- Divide/modulo by unchecked non-constant variable (CWE-369) ---
+        for m_div in div_expr.finditer(no_str_line):
+            divisor = m_div.group(1).strip()
+            # Skip sizeof(...) or obvious constant macros (all-caps)
+            if divisor.isupper() or divisor in {"sizeof", "NULL"}:
+                continue
+            prev_window = "\n".join(lines[max(0, i - 8):i - 1])
+            guarded = bool(re.search(rf'{re.escape(divisor)}\s*(?:==|!=|>|<|>=|<=)\s*0\b|\bif\s*\(\s*!?\s*{re.escape(divisor)}\s*\)', prev_window))
+            if not guarded and re.search(r'(?:->|\.)', divisor):
+                findings.append(_finding(
+                    "CWE-369", f"Potential Division by Zero ({divisor})", "HIGH", i, stripped,
+                    f"Dividing by `{divisor}` without checking whether it is zero can crash or cause undefined behavior.",
+                    f"Add a zero guard before dividing: `if ({divisor} == 0) {{ return -1; }}`."
+                ))
+
+        # --- Unbounded malloc loop / heap exhaustion (CWE-400) ---
+        if re.search(r'\bmalloc\s*\(', no_str_line) and i < len(lines) and re.search(r'\}\s*while\s*\(\s*[A-Za-z_]\w*\s*\)', lines[i]):
             findings.append(_finding(
-                "CWE-190", "Potential Integer Overflow in malloc Size", "HIGH", i, stripped,
-                "Multiplying integers to compute malloc size can overflow, leading to undersized allocation.",
-                "Use `calloc(n, size)` instead of `malloc(n * size)`, or check for overflow before multiplying."
+                "CWE-400", "Unbounded Allocation Loop (Heap Exhaustion)", "MEDIUM", i, stripped,
+                "Allocating memory repeatedly until `malloc()` returns `NULL` can exhaust heap memory (DoS).",
+                "Cap loop iterations and total allocated bytes, and check allocation return values."
             ))
 
-        if re.search(r'\bnull\b|\bNULL\b', line, re.IGNORECASE) and re.search(r'\*\s*\w+', line):
-            if re.search(r'=\s*(null|NULL|0)\b', line, re.IGNORECASE):
-                findings.append(_finding(
-                    "CWE-476", "Potential Null Pointer Dereference", "MEDIUM", i, stripped,
-                    "Dereferencing a pointer that may be NULL causes undefined behavior or crashes.",
-                    "Always check pointer validity before dereferencing: `if (ptr != NULL) { ... }`"
-                ))
+        # Update brace depth & exit function tracking
+        brace_depth += no_str_line.count("{") - no_str_line.count("}")
+        if current_func is not None and brace_depth <= func_start_depth and "}" in no_str_line:
+            current_func = None
+            freed_vars = {}
+            recent_size_vars = {}
+            alloc_vars = {}
 
     return findings
 

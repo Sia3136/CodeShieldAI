@@ -1,6 +1,6 @@
 # CodeShield v2: version-wise plan
 
-> **Current Status:** `v2.0.0` ✅ · `v2.1.0` ✅ · `v2.2.0` ✅ · `v2.3.0` ✅ · `v2.4.0` ✅ · `v2.5.0` ✅ · `v2.6.0` ✅ · `v2.7.0` ✅ · `v2.8.0` ✅ (full roadmap complete — see [logs.md](logs.md) and `reports/`).
+> **Current Status:** `v2.0.0`–`v2.8.0` ✅ (GitHub Releases live for `v1.0.0` & `v2.8.0`) · `v3.1.1` ✅ (8 repos benchmarked, C/C++ fixes + Tree-sitter + CI shipped — next: **`v3.2`**). See [logs.md](logs.md), [CHANGELOG.md](CHANGELOG.md), and `reports/`.
 
 ## The product
 
@@ -140,32 +140,81 @@ The commit hook must read the **staged** content, not just the file on disk. Run
 
 ## Limitations
 - A clean scan does not prove code is safe.
-- Until 2.8, model accuracy claims cover C/C++ only.
-- A 1.5B model may be slow on some CPUs, even when quantized.
-- Model scores don't identify exact lines or write patches.
-- Local hooks can be bypassed.
-- Offline vulnerability and package data becomes stale without updates.
-- Binary screening can miss new malware.
-- Cross-file analysis will miss some dynamic calls.
-- Fine-tuning may fail to beat the baseline. Report that honestly.
+- Until `3.2`, model accuracy claims cover **C/C++ only** (Python/JS rely on deterministic rules + Python taint).
+- A 1.5B model is slow on CPU even when quantized (`10s/fn` on 512 tok in Kaggle CPU benchmark; `24–95s` load and `61.2s` for 2-window `vulnserver.c` locally).
+- Model scores don't identify exact lines or auto-generate code patches (remediation uses CWE templates only).
+- Local Git hooks can be bypassed (`--no-verify`).
+- Offline vulnerability and package data becomes stale without updates (and `data/offline_osv.json` isn't generated yet).
+- Binary screening can miss new/unknown malware.
+- Cross-file taint analysis misses some dynamic calls.
+- Fine-tuning may fail to beat the baseline on new languages/datasets — report honestly.
+- **ML length/complexity bias:** PrimeVul-trained Qwen catches complex multi-step C code (`vulnserver.c=0.8633`, `program3.c=0.8330`) but under-scores tiny unsafe wrappers (`Function1()=0.0001`, `program4.c=0.0694`).
+- **ML recall vs FPR trade-off:** At locked `t=0.7450`/`0.8200` (PrimeVul FPR ~2–3%), complex buggy files like `dvcp.c` (`0.4211`) and `imgRead_socket.c` (`0.3686`) still pass.
+- **Comment contamination in benchmarks:** Bug-describing or commented-out `// ✅` fix blocks in demo repos can shift ML scores.
+- **Whole-file fallback without Tree-sitter:** Without `tree-sitter`/`tree-sitter-c`/`tree-sitter-cpp` installed locally, `--use-model` scores whole files instead of individual functions.
+- **Single-line regex limits & mislabeled extensions:** Multi-line C patterns (e.g., `malloc` + `memcpy` across lines) and C++ code inside `.c` files (`program4.c`) challenge line-based regex scanners.
+- **Dataset licenses unverified:** PrimeVul, PyVul, and JsVul licenses still need explicit verification before any commercial/public redistribution.
+
+---
+
+## Known Errors, Bugs & Engineering Guardrails
+
+### Open Errors / Gaps Mapped to v3 Versions
+1. **Rule false positives (`→ v3.1`):** `target/` + `.d` depfiles (`6` DVCP hits), `printf(const char[])` (`2` vulnserver hits), `struct addrinfo *result = NULL` init (`1` vulnserver hit), constant-only `malloc(10 * sizeof(int))` (`1` vuln_cpp hit).
+2. **C/C++ rule blind spots (`→ v3.1`):** `memcpy`/`memmove` bounds, `malloc` add/sub/non-const overflow, double-free / free-without-NULL, use-after-free, divide-by-zero, OOB pointer/index access, unbounded recursion, and resource/memory leaks.
+3. **Missing C/C++ fix templates (`→ v3.1`):** `CWE-190`, `CWE-369`, `CWE-415`, `CWE-416`, `CWE-476`, `CWE-674`, `CWE-787` (plus `memcpy`/`memmove` in `CWE-120`).
+4. **Silent whole-file fallback (`→ v3.1`):** `codeshield/scanner.py` silently falls back to `<full_snippet>` when `tree-sitter` is missing — should print an explicit warning.
+5. **Timestamp-only diff churn (`→ v3.1`):** Re-running `ml/eval_v2_8.py` modifies `_Generated:` timestamps in `reports/v2_8_multilang_eval.{json,md}`.
+6. **Prior shift / ECE drift & length bias (`→ v3.2`):** Temperature scaling raised ECE slightly (`v2.3`: `0.1144 → 0.1235`; `v2.4.2`: `0.0659 → 0.0815`) because train is 16.7%–25% vuln while valid/test is 2.2%–2.5%; PrimeVul-trained Qwen under-scores short unsafe C wrappers.
+7. **Unverified dataset licenses (`→ v3.2`):** PrimeVul, PyVul, and JsVul licenses still need explicit verification before any commercial/public redistribution.
+8. **Missing offline OSV snapshot (`→ v3.3`):** `data/offline_osv.json` isn't generated yet (need `scripts/update_offline_osv.py`).
+9. **Version mismatch (`→ v3.4`):** `pyproject.toml` and `codeshield/__init__.py` still report `2.6.0` instead of `3.1.0` (and `RULES_VERSION` is still `rules-v2.6`).
+10. **`sys.path` coupling (`→ v3.4`):** `codeshield/scanner.py` imports `backend/hybrid_detection.py` and `ml/` via `sys.path`, which breaks standalone wheel installation until extracted into the package.
+11. **Remaining repo hygiene files (`→ v3.4`):** `.env.example` is `0` bytes and root `LICENSE` is missing. *(Done: `CHANGELOG.md` added; `guidelines/Guidelines.md` moved to `docs/Guidelines.md`; `pygoat_report.pdf` moved to gitignored `reports/samples/`.)*
+12. **No automated CI unit-test workflow (`→ v3.1`):** add GitHub Actions workflow running `test_v2_6_offline.py`, `test_v2_7_pr_scan.py`, `test_v3_1_rules.py`, and `eval_v2_8.py` on push/PR.
+
+### Solved v2 Pitfalls (Guardrails — Do Not Repeat in v3.2)
+- **`fp16` AMP unscale error** (`ValueError: Attempting to unscale FP16 gradients`): keep trainable LoRA/`score` params in `fp32`, frozen base in `fp16`.
+- **Read-only `/kaggle/input` crash** (`OSError: [Errno 30]`): always pass `keep_in_memory=True` on `.shuffle()`/`.select()`.
+- **ONNX >2GB protobuf crash** (`EncodeError`): always use `use_external_data_format=True` and `--opset 18`.
+- **Naive dynamic `QInt8` collapse** (`Spearman r=0.1814`): always export with `MatMulNBits` INT8 WO (`r=0.9991`).
+- **Paired-only ranking loss forgetting** (`v2.4.1`: `PR-AUC 0.1672 → 0.0413`, `FPR 42.39%`): never train exclusively on balanced CVE pairs.
+- **`1:1` class ratio FP flood** (`v2.4.3`: `FPR 21.07%`): start every new language from `1:5` (`pos_weight=1.0`).
+- **Silent `PASS` on missing `--repo` path:** keep fail-closed check (`exit 2`, `996e83c`).
 
 ---
 
 ## CodeShield v3: Next Roadmap (Planned)
 
-### 3.1: Real-Repo Benchmarks & Rule Tuning
-- Run `codeshield scan --all` on 2–3 real open-source repos (e.g., DVWA, PyGoat, OWASP Juice Shop, a real C/C++ repo).
-- Measure real false-positive counts per rule, tune noisy regexes, and log reports under `reports/`.
+### 3.1: Real-Repo Benchmarks, C/C++ Fixes & Rule Tuning
+- **Done (`v3.1.0` + `v3.1.1`):**
+  - `PyGoat` (`47 → 18` hits) and `NodeGoat` (`43 → 8` hits); skipped `vendor/` & `*.min.*`; excluded docs/HTML/CSS/notebooks from code rules; redacted `RULE-CWE-312`; fail-closed `--repo` validation.
+  - `codeshield/gates.py`: skipped `target/` and `.d` depfiles (`6 → 0` DVCP FPs, `44.22s → 3.69s`).
+  - `backend/hybrid_detection.py` + `ml/scan_cache.py`: cleared `printf(const char[])`, `= NULL` init, and constant/numeric-macro `malloc(...)` FPs (`vulnserver`: `3 → 0` FPs; `vuln_cpp`: `1 → 0` FPs); added `CWE-190`, `CWE-787` (`memcpy`/`memmove`), `CWE-415`, `CWE-416`, `CWE-369`, `CWE-674`, and `CWE-400` (`dvcp.c`: `0 → 11` real hits; `antirez/sds` clean C lib: `0` FPs).
+  - `codeshield/fixes.py`: added `CWE-190`, `369`, `400`, `401`, `415`, `416`, `476`, `674`, `787`, and expanded `CWE-120`.
+  - Installed `tree-sitter`, `tree-sitter-c`, `tree-sitter-cpp` locally (verified AST function parsing) + added explicit whole-file fallback warning in `codeshield/scanner.py`.
+  - Added `codeshield/tests/test_v3_1_rules.py`, `.github/workflows/codeshield-tests.yml`, and timestamp-churn guard in `ml/eval_v2_8.py`. All 4 offline test suites PASS.
+  - Scanned `DVWA` (PHP, `94` hits, `BLOCK`, `17.19s`) and ran Tree-sitter function-level + comment-stripped ML ablation (`dvcp.c:ProcessImage` `0.4211 → 0.7658` raw / `0.6680` no-comments; `vulnserver.c:ConnectionHandler` `0.8543` both; `program3.c:main` `0.8451` raw / `0.6829` no-comments).
+  - Refined `CWE-416` null-return guard (`dvcp_patched.c` down to `1` genuine residual `CWE-190` hit).
+  - Published GitHub Releases for `v1.0.0` and `v2.8.0` (Complete v2 Release).
+- **Deferred follow-ups (carry into `3.2`/`3.3`):**
+  - Scan `OWASP Juice Shop` (JS/TS), an older real-world C/C++ CVE tag, tune static DDL `mysqli_query` PHP rule, and verify offline OSV + `gitleaks` end-to-end.
 
-### 3.2: Multi-Language ML Models (PyVul & JsVul)
-- Audit licenses and labels for **PyVul** (Python) and **JsVul** (JavaScript/TypeScript).
-- Reuse `ml/prepare_multilang.py` and `ml/train_qwen_lora.py` with separate held-out test sets and calibrated thresholds in `config/thresholds.json`.
-- Export winning adapters to `MatMulNBits` INT8 ONNX alongside the C/C++ model.
+### 3.2: Multi-Language ML Models & Bias Fixes (C/C++, PyVul & JsVul)
+- **Address C/C++ ML length/complexity bias:** keep deterministic rules guarding short unsafe calls, do not blindly lower the calibrated threshold, and test adding short vulnerable/patched C pairs in the next C/C++ retrain.
+- Audit licenses and labels for **PyVul** (Python) and **JsVul** (JavaScript/TypeScript) — plus verify PrimeVul license status.
+- Reuse `ml/prepare_multilang.py` and `ml/train_qwen_lora.py` (`1:5` ratio, `pos_weight=1.0`, `2,048` windows, `--length-grouped`, Kaggle T4 x2) with separate held-out test sets and calibrated thresholds in `config/thresholds.json`.
+- Export winning adapters to `MatMulNBits` INT8 ONNX alongside the C/C++ model (`Spearman r >= 0.99`).
 
-### 3.3: Expanded Cross-File Taint & Explainability
-- Extend AST call-graph + source-to-sink taint tracing from Python to **JavaScript/TypeScript** (using Tree-sitter).
-- Add line-level explainability for ML-only warnings (`CWE-ML`) via token attribution or strictly opt-in local LLM explanations.
+### 3.3: Expanded Cross-File Taint, Explainability & Offline DB Updater
+- Extend AST call-graph + source-to-sink taint tracing from Python to **JavaScript/TypeScript** (using `tree-sitter-javascript` / `tree-sitter-typescript`) for Express/Fastify routes → controllers → sinks (`eval`, `child_process.exec`, raw SQL, `res.send` XSS).
+- Add line-level explainability for ML-only warnings (`CWE-ML`): offline sliding-window peak lines + token attribution (Integrated Gradients / occlusion), plus strictly opt-in local Ollama / API patch explanation.
+- Add `scripts/update_offline_osv.py` to refresh `data/offline_osv.json` cleanly for air-gapped teams.
 
-### 3.4: Packaging & Developer Experience
-- Publish clean `codeshield` installable wheel + pre-download command for offline ONNX models & OSV snapshots.
-- Add optional VS Code extension / LSP wrapper calling `codeshield scan` locally for real-time editor diagnostics.
+### 3.4: Packaging, Hygiene & Developer Experience
+- Sync version numbers (`pyproject.toml`, `codeshield/__init__.py`, `RULES_VERSION`) to the active release tag.
+- Decouple `codeshield` from `backend/` & `ml/` `sys.path` imports so the wheel installs standalone (`python -m build`).
+- Add `codeshield download-models` and `codeshield update-db` commands for one-step offline setup.
+- Fill `.env.example` and add a root `LICENSE`. *(Done: `CHANGELOG.md` added for `v1.0.0`, `v2.8.0`, and `v3.1.0`.)*
+- Add optional **VS Code extension / LSP wrapper** calling `codeshield scan` locally for inline editor diagnostics.
+- Benchmark optional **INT4 (`MatMulNBits` 4-bit)** quantization vs INT8 (target `<3s/fn` CPU, keeping only if `Spearman r >= 0.95`).

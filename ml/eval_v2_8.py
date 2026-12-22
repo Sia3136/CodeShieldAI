@@ -124,7 +124,25 @@ def main():
 
     out_dir = REPO_ROOT / "reports"
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "v2_8_multilang_eval.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    json_path = out_dir / "v2_8_multilang_eval.json"
+    md_path = out_dir / "v2_8_multilang_eval.md"
+
+    # Skip rewriting timestamp-only churn if metrics & details are unchanged.
+    if json_path.exists() and md_path.exists():
+        try:
+            prev = json.loads(json_path.read_text(encoding="utf-8"))
+            if (
+                prev.get("ai_generated_benchmark_by_language") == report["ai_generated_benchmark_by_language"]
+                and prev.get("ai_generated_details") == report["ai_generated_details"]
+                and prev.get("multifile_python_taint") == report["multifile_python_taint"]
+            ):
+                print(md_path.read_text(encoding="utf-8"))
+                print("[eval_v2_8] Results unchanged — skipped timestamp rewrite.")
+                return
+        except Exception:
+            pass
+
+    json_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
 
     md = [
         "# CodeShield v2.8 — Multi-Language, AI-Generated Code & Multi-File Taint Results",

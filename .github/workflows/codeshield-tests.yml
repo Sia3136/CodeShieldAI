@@ -1,0 +1,33 @@
+name: CodeShield Offline Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install minimal dependencies
+        run: pip install numpy tree-sitter tree-sitter-c tree-sitter-cpp
+
+      - name: Run v2.6 offline suite
+        run: python codeshield/tests/test_v2_6_offline.py
+
+      - name: Run v2.7 PR scan test
+        run: python codeshield/tests/test_v2_7_pr_scan.py
+
+      - name: Run v3.1 rules & gates regression suite
+        run: python codeshield/tests/test_v3_1_rules.py

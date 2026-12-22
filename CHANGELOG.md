@@ -1,0 +1,105 @@
+# Changelog & Release Notes
+
+All notable releases of **CodeShieldAI** are documented here. Each release section is ready to publish directly as a GitHub Release on its existing Git tag (`v1.0.0`, `v2.8.0`, `v3.1.0`).
+
+---
+
+## CodeShield v3.1.1 — C/C++ Fixes, Clean-C Validation, Tree-sitter & CI
+**Git tag:** [`v3.1.1`](https://github.com/Sia3136/CodeShieldAI/releases/new?tag=v3.1.1) · **Date:** 2026-12-22
+
+### Highlights
+- **GitHub Releases published** for [`v1.0.0`](https://github.com/Sia3136/CodeShieldAI/releases/tag/v1.0.0) and [`v2.8.0`](https://github.com/Sia3136/CodeShieldAI/releases/tag/v2.8.0) (Complete CodeShield v2 Release).
+- **C/C++ false positives cleared:**
+  - `codeshield/gates.py`: skipped `target/` and `.d` depfiles (**`6 → 0`** DVCP FPs, `44.22s → 3.69s`, **`12×` faster**).
+  - `backend/hybrid_detection.py`: ignored `const char[]` literal `printf(fmt, ...)`, safe `= NULL` pointer init, constant / numeric-`#define` `malloc(...)`, and `if (ptr == NULL) ... return` guarded `CWE-416` (`vulnserver`: **`3 → 0` FPs**; `vulnerable-c-and-cpp`: **`1 → 0` FPs**; `dvcp_patched.c`: **`11 → 1` genuine residual `CWE-190`**).
+- **C/C++ detection & fix-template expansion (`_scan_cpp`, `ml/scan_cache.py`, `codeshield/fixes.py`):**
+  - Added `CWE-190` (`malloc`/`realloc` overflow/underflow), `CWE-787` (unbounded `memcpy`/`memmove`), `CWE-415` (double-free), `CWE-416` (post-free access), `CWE-369` (unchecked struct/ptr division), `CWE-674` (unconditional self-recursion), and `CWE-400` (unbounded `do { malloc } while(ptr)` loop).
+  - Added matching remediation templates for `CWE-190/369/400/401/415/416/476/674/787` and expanded `CWE-120`.
+- **Clean C, PHP & ML ablation validation:**
+  - `antirez/sds` (clean real-world C library): **`PASS`, `0` findings**, `0.46s`.
+  - `DVWA` (PHP): **`BLOCK`, `94` findings**, `17.19s` (caught SQLi + `eval()`, flagged noisy static DDL `mysqli_query` as future tuning item).
+  - Tree-sitter function-level & comment-stripped ML ablation (`T=1.35`): `dvcp.c:ProcessImage` jumped `0.4211 → 0.7658` raw (`0.6680` no-comments); `dvcp_patched.c:ProcessImage` `0.7899` raw (`0.6745` no-comments); `vulnserver.c:ConnectionHandler` held at **`0.8543`** both; `program3.c:main` `0.8451` raw (`0.6829` no-comments).
+- **Tree-sitter, CI & repo hygiene:**
+  - Installed `tree-sitter`, `tree-sitter-c`, `tree-sitter-cpp`; added explicit whole-file fallback warning in `codeshield/scanner.py`.
+  - Added `codeshield/tests/test_v3_1_rules.py`, `.github/workflows/codeshield-tests.yml`, and unchanged-results timestamp guard in `ml/eval_v2_8.py`.
+  - Moved `guidelines/Guidelines.md` → `docs/Guidelines.md` and `pygoat_report.pdf` → gitignored `reports/samples/`.
+
+---
+
+## CodeShield v3.1.0 — Real-Repo Benchmarks & Rule Tuning
+**Git tag:** [`v3.1.0`](https://github.com/Sia3136/CodeShieldAI/releases/new?tag=v3.1.0) · **Commit:** `6e671f4` · **Date:** 2026-12-22
+
+### Highlights
+- **Real-repo noise reduction (100% offline):**
+  - **PyGoat** (`451` files): `47 → 18` findings (**`-62%`**), `17.79s → 3.01s` (**`5.9×` faster**). Preserved Docker socket mounts (`CWE-284`), redacted AWS key (`AKIA****CDEF`), `pickle.loads` (`CWE-502`), and 4 `python-taint` flows.
+  - **NodeGoat** (`97 → 86` files): `43 → 8` findings (**`-81%`**), `6.85s → 1.30s` (**`5.3×` faster**). All 8 remaining hits are real and redacted (`eval(req.body.*)`, `server.key`, `cookieSecret`, `zapApiKey`, test password).
+- **Fixes shipped:**
+  - Skipped `vendor/` and `*.min.{js,css,map}` assets in `codeshield/gates.py`.
+  - Excluded prose/markup/CSS/notebooks (`.md`, `.rst`, `.html`, `.htm`, `.css`, `.ipynb`) from code rules while keeping secret scanning active on all files.
+  - Excluded static `require("../...")` / CSS `url("../...")` / `import` from `CWE-22`, and SQL/Jinja placeholders from `CWE-312` and `CS-SEC-ASSIGN`.
+  - Redacted `RULE-CWE-312` snippets so plaintext secrets are never printed.
+  - Fail-closed `--repo` validation (`996e83c`) — exits with code `2` instead of reporting `PASS` with `0` files when a path does not exist.
+- **Pre-fix C/C++ baselines logged** (`Damn_Vulnerable_C_Program`, `vulnserver`, `vulnerable-c-and-cpp`) — remaining C/C++ rule, fix-template, FP, Tree-sitter, and ML length-bias items are scheduled in [plan.md](plan.md#codeshield-v3-next-roadmap-planned).
+
+---
+
+## CodeShield v2.8.0 — Complete CodeShield v2 Release
+**Git tag:** [`v2.8.0`](https://github.com/Sia3136/CodeShieldAI/releases/new?tag=v2.8.0) · **Commit:** `345b523` · **Milestones included:** `v2.0.0` → `v2.8.0` · **Date:** 2026-12-22
+
+> **Headline:** Complete transformation from a balanced-split academic web demo (`v1.0.0`) into a **leak-free, calibrated, offline-first developer security scanner** powered by a quantized fine-tuned `Qwen2.5-Coder-1.5B` (`MatMulNBits` INT8 ONNX), deterministic multi-language rules, Git hooks, SARIF/PDF reporting, PR-gating GitHub Action, and Python cross-file taint tracing.
+
+### Version-by-Version Milestones
+- **`v2.0.0` (`ee2a11d`) — Audit & PrimeVul Baseline:** Audited `data/v1_merged` (`523,956` rows), uncovered `15,718` train duplicates, `1,997` global label conflicts, cross-split leakage (`train∩valid=3,608`, `train∩test=3,636`, `valid∩test=542`), and `44.89%` of samples exceeding `256` tokens. Re-evaluated v1 CodeBERT & GraphCodeBERT on official imbalanced PrimeVul splits (`FPR 41.7%–48.2%`, `PR-AUC 0.114–0.131`).
+- **`v2.1.0` (`087434b`) — Clean Versioned Dataset:** Built `data/primevul_clean_v2_1/` (`train`: `19,448` [1:3], `valid`: `23,948` [2.48% vuln], `test`: `24,788` [2.21% vuln]) with `0` duplicates, `0` conflicts, and `0` cross-split overlap.
+- **`v2.2.0` (`9ec029d`) — Longer Context:** Added Tree-sitter function parsing (`ml/parser_treesitter.py`) and sliding-window chunking (`ml/windowing.py`, zero silent truncation). Showed single-window full context cuts FPR sharply (`257–512` tok: `-11.3` pts on GraphCodeBERT) while max-pooling noisy models amplifies FPs on long functions.
+- **`v2.3.0` (`7b6d807`–`53e4899`) — First Qwen Fine-Tune:** Fine-tuned `Qwen/Qwen2.5-Coder-1.5B` (base) with LoRA (`r=16, alpha=32, dropout=0.05`, `q/k/v/o_proj`, trainable `score` head = `4.36M` params) on Kaggle **GPU T4 x2** (`2,048`-token windows, `256` overlap). Cut `valid` FPR `4.6×` (`42.37% → 9.27%`) and raised `PR-AUC` `+27%` (`0.1313 → 0.1671`).
+- **`v2.4.0` (`17efef0`) — Calibration, Ratio Sweep & Final Unbiased Test:** Swept `1:1`, `1:3`, `1:5` ratios + paired-only ranking loss. Winner **`v2.4.2` (`1:5`, `pos_weight=1.0`, `--length-grouped`)** calibrated on `valid` (`T=1.3500`, default warn `t=0.7450`, strict `t=0.8200`) and evaluated **once** on unseen `test.jsonl`.
+- **`v2.5.0` (`c49ecbd`) — Quantization & Speed:** Exported winning adapter to **`MatMulNBits` INT8 weight-only ONNX** (`2,300.6 MB` disk, `2,584.2 MB` peak RAM, `11.57s` Kaggle CPU load, **`Spearman r = 0.9991`**, mean prob diff `0.0030`). Added SQLite hash cache (`0.036 ms/fn` lookup) and keyword-gated rules (skipping `98.2%` of rule categories).
+- **`v2.6.0` (`dbf4857`) — Offline CLI & Git Hooks:** Shipped `codeshield/` package (`init`, `scan --staged | --range | --all`, `suppress`, `history`) reading staged Git blobs (`git show :path`), redacted secret scanning (+ optional `gitleaks`), binary/Zip-Slip/symlink gates, offline dependency checks, SQLite local store, and terminal/JSON/SARIF 2.1.0/PDF 1.4 reports. All 5 offline test suites PASS.
+- **`v2.7.0` (`0a0f8b2`) — CI/CD & Web App:** Added `.github/workflows/codeshield-pr.yml` (PR diff gate, optional SARIF upload, self-hosted runner support), updated dashboard comparison chart with real PrimeVul `test.jsonl` metrics, added `docs/self-hosting.md`, and passed simulated PR test (`codeshield/tests/test_v2_7_pr_scan.py`).
+- **`v2.8.0` (`345b523`) — Multi-Language & Multi-File Taint:** Added AST cross-file Python call-graph + taint tracer (`codeshield/taint_python.py`, 3/3 scenarios PASS), `ml/prepare_multilang.py`, `config/thresholds.json`, manually reviewed 12-snippet AI-generated benchmark (`F1 = 1.0000` across C/C++, Python, JS after fixing `jwt.verify` `algorithms: ['none']` regex).
+
+### Key Benchmark Results (Unseen PrimeVul `test.jsonl` — `24,788` fn, `549` vuln)
+
+| Model | Threshold | Precision | Recall | F1 | PR-AUC | ROC-AUC | FPR |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| CodeBERT (`v2.0` baseline) | 0.8500 | 0.0444 | 0.9672 | 0.0849 | 0.1163 | — | 47.13% |
+| GraphCodeBERT (`v2.0` baseline) | 0.8500 | 0.0490 | 0.9490 | 0.0931 | 0.1141 | — | 41.74% |
+| Qwen2.5-Coder-1.5B (`v2.4.2`, Best-F1 lock) | 0.7450 | 0.1877 | 0.3443 | 0.2429 | **0.1715** | **0.8662** | 3.37% |
+| **Qwen2.5-Coder-1.5B (`v2.4.2`, FPR≤2% lock)** | **0.8200** | **0.2170** | 0.2842 | **0.2461** | **0.1715** | **0.8662** | **2.32%** |
+
+### Rejected Experiments (Kept Transparently)
+- **`v2.4.1` paired-only ranking loss:** catastrophic forgetting of ordinary safe code (`PR-AUC 0.1672 → 0.0413`, `FPR 42.39%`).
+- **`v2.4.3` `1:1` safe:vuln ratio:** too few safe functions (`PR-AUC = 0.1173`, `FPR = 21.07%` at Epoch 1).
+- **`v2.5` naive dynamic `QInt8`:** accuracy collapsed (`Spearman r = 0.1814`).
+
+### Quickstart
+```bash
+pip install -e .
+codeshield init
+python -m codeshield scan --repo . --staged
+python -m codeshield scan --repo . --all --use-model --strict --format sarif
+```
+
+### Known Limitations (at v2.8.0)
+- Fine-tuned ML model covers **C/C++ only** (Python/JS use rules + Python cross-file taint until `v3.2`).
+- Offline `1.5B` CPU inference is slow on large full-repo scans (`~10s/fn` uncached on 512 tok); prefer `--staged`/`--range` with SQLite caching.
+- No auto-patch generation (remediation uses CWE templates), local hooks can be bypassed, and a clean scan does not guarantee zero vulnerabilities.
+- Large weights (`models/`) and datasets (`data/`) are excluded from Git by design.
+
+---
+
+## CodeShield v1.0.0 — Initial Web Platform & Hybrid ML Baseline
+**Git tag:** [`v1.0.0`](https://github.com/Sia3136/CodeShieldAI/releases/new?tag=v1.0.0) · **Commit:** `8178193` · **Date:** 2026-05-14 *(tagged 2026-12-18 before v2.0)*
+
+### Highlights
+- **Full-stack vulnerability scanner web application:**
+  - **Backend (`backend/`):** FastAPI service combining fine-tuned `microsoft/codebert-base` and `microsoft/graphcodebert-base` (`max_length=256`, `threshold=0.85`, hosted on Hugging Face Spaces `Sia3136/codeshield-backend`) with a rule-based hybrid detection engine (`backend/hybrid_detection.py`), repository URL scanning (`backend/repo_scanner.py`), OAuth/JWT auth (`GitHub` + `Google`), and MongoDB-backed user-isolated scan history.
+  - **Frontend (`frontend/`):** React dashboard with file upload, repo URL scanning, findings breakdown, scan history (IST timezone display), and model comparison view.
+- **Initial self-reported evaluation** *(pre-audit, balanced/leaky 10k splits — superseded by `v2.0.0` PrimeVul benchmark)*:
+  - CodeBERT: val F1 `0.7155`, precision `0.5791`, recall `0.9362`, FPR `47.98%`
+  - GraphCodeBERT: val F1 `0.7288`, precision `0.6001`, recall `0.9279`, FPR `43.60%`
+- **Known v1 limitations (resolved in v2):**
+  - Training/validation/test splits contained duplicates, label conflicts, and cross-split leakage (discovered in `v2.0.0`).
+  - `256`-token hard truncation silently dropped tail code on `44.89%` of samples.
+  - Cloud-only architecture (Hugging Face Spaces + MongoDB Atlas), no offline CLI, no Git hooks, and no SARIF/PR gate.
