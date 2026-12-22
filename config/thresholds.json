@@ -1,0 +1,35 @@
+{
+  "c_cpp": {
+    "model": "qwen2.5-coder-1.5b-v2.4.2-int8-wo",
+    "dataset": "PrimeVul v0.1 (clean v2.1, 1:5 ratio)",
+    "license": "Check official PrimeVul repository license",
+    "temperature": 1.35,
+    "default_warn_threshold": 0.745,
+    "strict_threshold_fpr_2pct": 0.82,
+    "status": "trained_and_evaluated",
+    "test_metrics": {
+      "pr_auc": 0.1715,
+      "roc_auc": 0.8662,
+      "f1": 0.2461,
+      "fpr": 0.0232
+    }
+  },
+  "python": {
+    "model": "pending (PyVul fine-tune)",
+    "dataset": "PyVul",
+    "license": "Verify before commercial redistribution",
+    "temperature": 1.0,
+    "default_warn_threshold": 0.75,
+    "strict_threshold_fpr_2pct": 0.85,
+    "status": "rules_and_cross_file_taint_active"
+  },
+  "javascript": {
+    "model": "pending (JsVul fine-tune)",
+    "dataset": "JsVul",
+    "license": "Verify before commercial redistribution",
+    "temperature": 1.0,
+    "default_warn_threshold": 0.75,
+    "strict_threshold_fpr_2pct": 0.85,
+    "status": "rules_active"
+  }
+}

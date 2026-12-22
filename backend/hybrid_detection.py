@@ -879,7 +879,7 @@ def _scan_generic(code: str, fname: str) -> List[Dict[str, Any]]:
             continue
 
         # --- JWT bypass ---
-        if re.search(r'alg\s*[=:]\s*["\']?none["\']?', stripped, re.IGNORECASE):
+        if re.search(r'(alg\s*[=:]\s*["\']?none["\']?|algorithms\s*:\s*\[[^\]]*["\']none["\'])', stripped, re.IGNORECASE):
             findings.append(_finding(
                 "CWE-347", "JWT Algorithm None Bypass", "CRITICAL", i, stripped,
                 "Setting JWT algorithm to 'none' disables signature verification, allowing token forgery.",

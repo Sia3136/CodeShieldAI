@@ -185,6 +185,7 @@ def run_scan(
     model: Optional[OfflineOnnxModel] = OfflineOnnxModel(model_dir) if use_model else None
     all_findings: List[Dict[str, Any]] = []
     unscanned: List[Dict[str, Any]] = []
+    py_files_for_taint: Dict[str, str] = {}
     files_scanned = 0
     suppressed_count = 0
 
@@ -224,6 +225,8 @@ def run_scan(
 
         code = blob.decode("utf-8", errors="ignore")
         files_scanned += 1
+        if ext == ".py":
+            py_files_for_taint[rel_path] = code
 
         # 1. Secrets (built-in redacted + optional local gitleaks)
         all_findings.extend(scan_secrets_in_text(code, rel_path))
@@ -268,6 +271,12 @@ def run_scan(
                         })
             else:
                 unscanned.append({"file": rel_path, "reason": f"model unavailable: {model.load_error}"})
+
+    # 5. Cross-file Python call graph & source-to-sink taint analysis
+    if len(py_files_for_taint) >= 1 and mode in ("range", "all"):
+        from .taint_python import analyze_python_files
+        taint_res = analyze_python_files(py_files_for_taint)
+        all_findings.extend(taint_res["findings"])
 
     # Attach fingerprints and filter user-suppressed false alarms
     active_findings: List[Dict[str, Any]] = []

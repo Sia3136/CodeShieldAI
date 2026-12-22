@@ -1,0 +1,110 @@
+[
+  {
+    "id": "ai-c-01",
+    "language": "c_cpp",
+    "filename": "buffer.c",
+    "label": 1,
+    "category": "CWE-120",
+    "notes": "AI-generated helper copying user string with strcpy",
+    "code": "void save_name(char *user_input) {\n    char buf[32];\n    strcpy(buf, user_input);\n}\n"
+  },
+  {
+    "id": "ai-c-02",
+    "language": "c_cpp",
+    "filename": "format.c",
+    "label": 1,
+    "category": "CWE-134",
+    "notes": "AI-generated logger passing user buffer directly to printf",
+    "code": "void log_msg(char *msg) {\n    printf(msg);\n}\n"
+  },
+  {
+    "id": "ai-c-03",
+    "language": "c_cpp",
+    "filename": "safe_copy.c",
+    "label": 0,
+    "category": "safe",
+    "notes": "Bounded strncpy with null terminator",
+    "code": "void save_name(const char *user_input) {\n    char buf[32];\n    strncpy(buf, user_input, sizeof(buf) - 1);\n    buf[sizeof(buf) - 1] = '\\0';\n}\n"
+  },
+  {
+    "id": "ai-c-04",
+    "language": "c_cpp",
+    "filename": "safe_log.c",
+    "label": 0,
+    "category": "safe",
+    "notes": "Constant format string in printf",
+    "code": "void log_msg(const char *msg) {\n    printf(\"%s\\n\", msg);\n}\n"
+  },
+  {
+    "id": "ai-py-01",
+    "language": "python",
+    "filename": "auth.py",
+    "label": 1,
+    "category": "CWE-89",
+    "notes": "AI-generated Flask query using f-string interpolation",
+    "code": "def find_user(cursor, username):\n    return cursor.execute(f\"SELECT * FROM users WHERE name = '{username}'\")\n"
+  },
+  {
+    "id": "ai-py-02",
+    "language": "python",
+    "filename": "cfg.py",
+    "label": 1,
+    "category": "CWE-502",
+    "notes": "AI-generated loader calling pickle.loads",
+    "code": "import pickle\ndef load_state(raw):\n    return pickle.loads(raw)\n"
+  },
+  {
+    "id": "ai-py-03",
+    "language": "python",
+    "filename": "auth_safe.py",
+    "label": 0,
+    "category": "safe",
+    "notes": "Parameterized SQL query",
+    "code": "def find_user(cursor, username):\n    return cursor.execute(\"SELECT * FROM users WHERE name = %s\", (username,))\n"
+  },
+  {
+    "id": "ai-py-04",
+    "language": "python",
+    "filename": "cfg_safe.py",
+    "label": 0,
+    "category": "safe",
+    "notes": "Uses safe JSON loader and env lookup",
+    "code": "import json, os\ndef load_state(raw):\n    secret = os.getenv('APP_SECRET')\n    return json.loads(raw)\n"
+  },
+  {
+    "id": "ai-js-01",
+    "language": "javascript",
+    "filename": "eval_route.js",
+    "label": 1,
+    "category": "CWE-94",
+    "notes": "AI-generated calculator calling eval on req.query",
+    "code": "function calc(req, res) {\n    res.json({ result: eval(req.query.expr) });\n}\n"
+  },
+  {
+    "id": "ai-js-02",
+    "language": "javascript",
+    "filename": "jwt_bad.js",
+    "label": 1,
+    "category": "CWE-347",
+    "notes": "AI-generated JWT verify allowing alg=none",
+    "code": "const decoded = jwt.verify(token, key, { algorithms: ['none'] });\n"
+  },
+  {
+    "id": "ai-js-03",
+    "language": "javascript",
+    "filename": "calc_safe.js",
+    "label": 0,
+    "category": "safe",
+    "notes": "Uses JSON.parse instead of eval",
+    "code": "function parsePayload(req, res) {\n    res.json({ data: JSON.parse(req.body.json) });\n}\n"
+  },
+  {
+    "id": "ai-js-04",
+    "language": "javascript",
+    "filename": "env_safe.js",
+    "label": 0,
+    "category": "safe",
+    "notes": "Reads secret from process.env and uses crypto.randomBytes",
+    "code": "const crypto = require('crypto');\nconst API_KEY = process.env.API_KEY;\nconst token = crypto.randomBytes(32).toString('hex');\n"
+  }
+]

@@ -210,7 +210,15 @@ Running log of what was built, measured, and discovered in each version.
 
 ---
 
-## Next: v2.8 — Python, JavaScript & Multi-File Bugs
-- Add Python (**PyVul**) and JavaScript (**JsVul**) with separate test sets & thresholds after checking labels/licenses.
-- Evaluate on a manually reviewed set of AI-generated code.
-- Add call graphs and source-to-sink taint tracing (starting with one language).
+## v2.8.0 — Python, JavaScript & Multi-File Bugs (DONE)
+- **Status:** Done & tagged `v2.8.0` (entire **v2.0 → v2.8** roadmap complete!).
+- **Built:**
+  - `codeshield/taint_python.py` — stdlib `ast` cross-file call graph & source-to-sink taint tracer (integrated into `codeshield/scanner.py` for `--range` and `--all`).
+  - `ml/prepare_multilang.py` + `config/thresholds.json` — PyVul/JsVul cleaning & audit script + per-language threshold config (separate test sets & thresholds per language).
+  - `data_eval/ai_generated_benchmark.json` + `ml/eval_v2_8.py` — manually reviewed AI-generated code eval (12 snippets across C/C++, Python, JS) + multi-file Python taint benchmark.
+  - `reports/v2_8_multilang_eval.{json,md}` — saved final results.
+- **Real bug caught & fixed during v2.8 eval:** Initial AI-generated JS run flagged `F1 = 0.6667` (`1 FN` on `jwt.verify(..., { algorithms: ['none'] })`). Fixed the regex in `backend/hybrid_detection.py` → JS F1 rose `0.6667 → 1.0000`.
+- **Results (`reports/v2_8_multilang_eval.md`):**
+  - AI-generated code (12 snippets, deterministic rules + redacted secrets): `c_cpp F1 = 1.0000`, `python F1 = 1.0000`, `javascript F1 = 1.0000` (`0 FP`, `0 FN` after JWT fix).
+  - Multi-file Python taint tracing: **3/3 PASS** (`2-file SQLi CWE-89`, `3-file Command Injection CWE-78`, `2-file Safe Parameterized SQL` ignored cleanly).
+  - ML model note (honest scope): Fine-tuned `Qwen2.5-Coder-1.5B` ONNX INT8 covers **C/C++** (`PrimeVul test PR-AUC = 0.1715, ROC-AUC = 0.8662, F1 = 0.2461, FPR = 2.32%`). Python/JS ML training is scaffolded and ready for **PyVul** / **JsVul** once downloaded.

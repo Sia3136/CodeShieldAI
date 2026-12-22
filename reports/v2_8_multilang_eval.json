@@ -1,0 +1,163 @@
+{
+  "generated_at": "2026-12-22T07:25:11.106560+00:00",
+  "ai_generated_benchmark_by_language": {
+    "c_cpp": {
+      "tp": 2,
+      "fp": 0,
+      "tn": 2,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fpr": 0.0
+    },
+    "javascript": {
+      "tp": 2,
+      "fp": 0,
+      "tn": 2,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fpr": 0.0
+    },
+    "python": {
+      "tp": 2,
+      "fp": 0,
+      "tn": 2,
+      "fn": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "fpr": 0.0
+    }
+  },
+  "ai_generated_details": [
+    {
+      "id": "ai-c-01",
+      "language": "c_cpp",
+      "label": 1,
+      "pred": 1,
+      "hits": [
+        "CWE-120"
+      ]
+    },
+    {
+      "id": "ai-c-02",
+      "language": "c_cpp",
+      "label": 1,
+      "pred": 1,
+      "hits": [
+        "CWE-134"
+      ]
+    },
+    {
+      "id": "ai-c-03",
+      "language": "c_cpp",
+      "label": 0,
+      "pred": 0,
+      "hits": []
+    },
+    {
+      "id": "ai-c-04",
+      "language": "c_cpp",
+      "label": 0,
+      "pred": 0,
+      "hits": []
+    },
+    {
+      "id": "ai-py-01",
+      "language": "python",
+      "label": 1,
+      "pred": 1,
+      "hits": [
+        "CWE-89"
+      ]
+    },
+    {
+      "id": "ai-py-02",
+      "language": "python",
+      "label": 1,
+      "pred": 1,
+      "hits": [
+        "CWE-502"
+      ]
+    },
+    {
+      "id": "ai-py-03",
+      "language": "python",
+      "label": 0,
+      "pred": 0,
+      "hits": []
+    },
+    {
+      "id": "ai-py-04",
+      "language": "python",
+      "label": 0,
+      "pred": 0,
+      "hits": []
+    },
+    {
+      "id": "ai-js-01",
+      "language": "javascript",
+      "label": 1,
+      "pred": 1,
+      "hits": [
+        "CWE-94"
+      ]
+    },
+    {
+      "id": "ai-js-02",
+      "language": "javascript",
+      "label": 1,
+      "pred": 1,
+      "hits": [
+        "CWE-347"
+      ]
+    },
+    {
+      "id": "ai-js-03",
+      "language": "javascript",
+      "label": 0,
+      "pred": 0,
+      "hits": []
+    },
+    {
+      "id": "ai-js-04",
+      "language": "javascript",
+      "label": 0,
+      "pred": 0,
+      "hits": []
+    }
+  ],
+  "multifile_python_taint": [
+    {
+      "case": "2-file SQLi (routes.py -> db.py)",
+      "expected_vuln": true,
+      "detected": true,
+      "correct": true,
+      "call_edges": 1,
+      "findings": [
+        "CWE-89"
+      ]
+    },
+    {
+      "case": "3-file Command Injection (api.py -> helpers.py -> runner.py)",
+      "expected_vuln": true,
+      "detected": true,
+      "correct": true,
+      "call_edges": 2,
+      "findings": [
+        "CWE-78"
+      ]
+    },
+    {
+      "case": "2-file Safe Parameterized SQL (routes.py -> db.py)",
+      "expected_vuln": false,
+      "detected": false,
+      "correct": true,
+      "call_edges": 1,
+      "findings": []
+    }
+  ]
+}
