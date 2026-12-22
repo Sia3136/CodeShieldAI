@@ -1,0 +1,94 @@
+name: CodeShield PR Scan
+
+on:
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+    inputs:
+      upload_sarif:
+        description: "Upload SARIF to GitHub Code Scanning (requires Code Scanning enabled)"
+        type: boolean
+        default: false
+
+# Least-privilege default: read contents only.
+# security-events: write is granted only when SARIF upload is enabled.
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    name: Scan PR Changes
+    # Set repository variable CODESHIELD_RUNNER=self-hosted for private companies.
+    runs-on: ${{ vars.CODESHIELD_RUNNER || 'ubuntu-latest' }}
+    permissions:
+      contents: read
+      security-events: write
+
+    steps:
+      - name: Checkout repository (full PR diff history)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install CodeShield dependencies (CLI fast mode)
+        run: pip install -q numpy
+
+      - name: Compute PR commit range
+        id: range
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "rev_range=${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "rev_range=HEAD~1..HEAD" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Run CodeShield scan (rules + redacted secrets + deps + archives)
+        id: scan
+        continue-on-error: true
+        shell: bash
+        run: |
+          python -m codeshield scan \
+            --range "${{ steps.range.outputs.rev_range }}" \
+            --format sarif \
+            --out codeshield.sarif
+          echo "exit_code=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Print readable terminal summary
+        if: always()
+        shell: bash
+        run: |
+          python -m codeshield scan \
+            --range "${{ steps.range.outputs.rev_range }}" \
+            --format terminal || true
+
+      - name: Upload SARIF artifact (always stays in workflow artifacts)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: codeshield-sarif
+          path: codeshield.sarif
+          if-no-files-found: warn
+
+      # Optional: upload to GitHub Code Scanning only when explicitly opted in.
+      # Note: uploaded SARIF reports go to GitHub; leave disabled for private self-hosted-only workflows.
+      - name: Upload SARIF to GitHub Code Scanning (optional)
+        if: >-
+          always() &&
+          (vars.CODESHIELD_UPLOAD_SARIF == 'true' || inputs.upload_sarif == true) &&
+          hashFiles('codeshield.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: codeshield.sarif
+          category: codeshield-pr
+
+      - name: Fail PR check if decision was BLOCK
+        if: steps.scan.outcome == 'failure'
+        run: |
+          echo "CodeShield blocked this PR due to confirmed secret, critical rule, or unsafe archive findings."
+          exit 1

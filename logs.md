@@ -200,6 +200,17 @@ Running log of what was built, measured, and discovered in each version.
 
 ---
 
-## Next: v2.7 — CI/CD & Web App
-- GitHub Action scanning PR diffs with optional SARIF upload (`contents: read`, `security-events: write`) and self-hosted runner support.
-- Update web dashboard/model comparison to surface v2.4–v2.6 metrics and offline SARIF/JSON reports.
+## v2.7.0 — CI/CD & Web App (DONE)
+- **Status:** Done & tagged `v2.7.0`.
+- **Built:**
+  - `.github/workflows/codeshield-pr.yml` — PR diff scanner (`contents: read`, optional `security-events: write` SARIF upload gated by `CODESHIELD_UPLOAD_SARIF=true`, self-hosted runner via `CODESHIELD_RUNNER=self-hosted`, always archives `codeshield.sarif` artifact and fails PR on `BLOCK`).
+  - `frontend/src/app/components/ModelComparisonChart.tsx` — updated with real unbiased PrimeVul `test.jsonl` results (`CodeBERT v2.0`, `GraphCodeBERT v2.0`, `Qwen2.5-Coder-1.5B v2.4.2`).
+  - `docs/self-hosting.md` — private self-hosting guide for GitHub Action runner, FastAPI backend, React dashboard, and offline SQLite CLI.
+  - `codeshield/tests/test_v2_7_pr_scan.py` — simulated PR with planted flaws (`AWS key`, `strcpy`, SQLi, `event-stream`): **PASSED** (exit code `1` / `BLOCK`, **5 SARIF 2.1.0 findings** across all 4 files, AWS key redacted).
+
+---
+
+## Next: v2.8 — Python, JavaScript & Multi-File Bugs
+- Add Python (**PyVul**) and JavaScript (**JsVul**) with separate test sets & thresholds after checking labels/licenses.
+- Evaluate on a manually reviewed set of AI-generated code.
+- Add call graphs and source-to-sink taint tracing (starting with one language).
