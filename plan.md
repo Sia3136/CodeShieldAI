@@ -148,3 +148,24 @@ The commit hook must read the **staged** content, not just the file on disk. Run
 - Binary screening can miss new malware.
 - Cross-file analysis will miss some dynamic calls.
 - Fine-tuning may fail to beat the baseline. Report that honestly.
+
+---
+
+## CodeShield v3: Next Roadmap (Planned)
+
+### 3.1: Real-Repo Benchmarks & Rule Tuning
+- Run `codeshield scan --all` on 2–3 real open-source repos (e.g., DVWA, PyGoat, OWASP Juice Shop, a real C/C++ repo).
+- Measure real false-positive counts per rule, tune noisy regexes, and log reports under `reports/`.
+
+### 3.2: Multi-Language ML Models (PyVul & JsVul)
+- Audit licenses and labels for **PyVul** (Python) and **JsVul** (JavaScript/TypeScript).
+- Reuse `ml/prepare_multilang.py` and `ml/train_qwen_lora.py` with separate held-out test sets and calibrated thresholds in `config/thresholds.json`.
+- Export winning adapters to `MatMulNBits` INT8 ONNX alongside the C/C++ model.
+
+### 3.3: Expanded Cross-File Taint & Explainability
+- Extend AST call-graph + source-to-sink taint tracing from Python to **JavaScript/TypeScript** (using Tree-sitter).
+- Add line-level explainability for ML-only warnings (`CWE-ML`) via token attribution or strictly opt-in local LLM explanations.
+
+### 3.4: Packaging & Developer Experience
+- Publish clean `codeshield` installable wheel + pre-download command for offline ONNX models & OSV snapshots.
+- Add optional VS Code extension / LSP wrapper calling `codeshield scan` locally for real-time editor diagnostics.

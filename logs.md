@@ -222,3 +222,10 @@ Running log of what was built, measured, and discovered in each version.
   - AI-generated code (12 snippets, deterministic rules + redacted secrets): `c_cpp F1 = 1.0000`, `python F1 = 1.0000`, `javascript F1 = 1.0000` (`0 FP`, `0 FN` after JWT fix).
   - Multi-file Python taint tracing: **3/3 PASS** (`2-file SQLi CWE-89`, `3-file Command Injection CWE-78`, `2-file Safe Parameterized SQL` ignored cleanly).
   - ML model note (honest scope): Fine-tuned `Qwen2.5-Coder-1.5B` ONNX INT8 covers **C/C++** (`PrimeVul test PR-AUC = 0.1715, ROC-AUC = 0.8662, F1 = 0.2461, FPR = 2.32%`). Python/JS ML training is scaffolded and ready for **PyVul** / **JsVul** once downloaded.
+
+---
+
+## v2 Completion & Repo Polish
+- Added `ignoreCommand` to `frontend/vercel.json` (`4e57ba8`) so Vercel skips redeploys when pushes don't touch `frontend/`.
+- Root cleaned (`v2_4_ratio_1_5_final.zip` moved to `models/`).
+- **CodeShield v3 roadmap** added to `plan.md` (real-repo benchmarks, PyVul/JsVul ML models, JS/TS taint + ML line explainability, wheel/VS Code packaging).
