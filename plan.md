@@ -1,6 +1,6 @@
 # CodeShield v2: version-wise plan
 
-> **Current Status:** `v2.0.0` ✅ · `v2.1.0` ✅ · `v2.2.0` ✅ · `v2.3.0` ✅ · `v2.4.0` ✅ · `v2.5.0` ✅ (see [logs.md](logs.md) and `reports/`). **Next:** `v2.6` (Offline Product & Git Hooks).
+> **Current Status:** `v2.0.0` ✅ · `v2.1.0` ✅ · `v2.2.0` ✅ · `v2.3.0` ✅ · `v2.4.0` ✅ · `v2.5.0` ✅ · `v2.6.0` ✅ (see [logs.md](logs.md) and `reports/`). **Next:** `v2.7` (CI/CD & Web App).
 
 ## The product
 

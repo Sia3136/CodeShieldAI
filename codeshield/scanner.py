@@ -1,0 +1,297 @@
+"""
+Core Offline Scanner & Decision Policy (CodeShield v2.6)
+========================================================
+Pipeline:
+  1. File gate (skips unsafe paths; flags binaries & checks archives safely).
+  2. Secret scan (Gitleaks + built-in redacted patterns & entropy).
+  3. Parser (Tree-sitter C/C++ function splitter with line numbers).
+  4. Rules (keyword-gated multi-language rules from backend/hybrid_detection.py).
+  5. Model (offline ONNX MatMulNBits INT8 — only on --range / --all with --use-model).
+  6. Dependency check (offline known-malicious + optional OSV & package-name list).
+  7. Suppression filter (written reason required in SQLite).
+  8. Decision policy:
+       - BLOCK on confirmed secrets or CRITICAL rule hits (low model score NEVER cancels them!).
+       - WARN on HIGH/MEDIUM/model-only findings.
+       - PASS otherwise.
+"""
+
+import io
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+from . import DEFAULT_MODEL_VERSION, RULES_VERSION
+from .deps import scan_dependencies
+from .fixes import get_fix_template
+from .gates import (
+    ARCHIVE_EXTS,
+    MAX_FILE_BYTES,
+    detect_binary_signature,
+    inspect_zip_safe,
+    screen_binary_optional_tools,
+    should_skip_path,
+)
+from .model_onnx import OfflineOnnxModel
+from .secrets import run_gitleaks_if_available, scan_secrets_in_text
+from .store import LocalStore, cache_key, finding_fingerprint
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+for _p in (str(_REPO_ROOT / "backend"), str(_REPO_ROOT / "ml")):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+
+def _git_stdout(args: List[str], cwd: Path) -> str:
+    proc = subprocess.run(["git"] + args, cwd=str(cwd), capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        raise RuntimeError(f"git {' '.join(args)} failed: {proc.stderr.strip()}")
+    return proc.stdout
+
+
+def _git_bytes(args: List[str], cwd: Path) -> bytes:
+    proc = subprocess.run(["git"] + args, cwd=str(cwd), capture_output=True, check=False)
+    if proc.returncode != 0:
+        raise RuntimeError(f"git {' '.join(args)} failed: {proc.stderr.decode('utf-8', errors='ignore').strip()}")
+    return proc.stdout
+
+
+def collect_staged_targets(repo_root: Path) -> List[Tuple[str, bytes]]:
+    """Read STAGED Git blobs (`git show :path`), NOT just files on disk."""
+    out = _git_stdout(["diff", "--cached", "--name-only", "--diff-filter=ACMR"], cwd=repo_root)
+    targets: List[Tuple[str, bytes]] = []
+    for rel in out.splitlines():
+        rel = rel.strip()
+        if not rel or should_skip_path(rel):
+            continue
+        blob = _git_bytes(["show", f":{rel}"], cwd=repo_root)
+        targets.append((rel, blob))
+    return targets
+
+
+def collect_range_targets(repo_root: Path, rev_range: str) -> List[Tuple[str, bytes]]:
+    """Read files modified in `<base>..<head>` from the `<head>` revision."""
+    out = _git_stdout(["diff", "--name-only", "--diff-filter=ACMR", rev_range], cwd=repo_root)
+    head_ref = rev_range.split("..")[-1] or "HEAD"
+    targets: List[Tuple[str, bytes]] = []
+    for rel in out.splitlines():
+        rel = rel.strip()
+        if not rel or should_skip_path(rel):
+            continue
+        try:
+            blob = _git_bytes(["show", f"{head_ref}:{rel}"], cwd=repo_root)
+        except RuntimeError:
+            disk = repo_root / rel
+            if not disk.exists():
+                continue
+            blob = disk.read_bytes()
+        targets.append((rel, blob))
+    return targets
+
+
+def collect_all_targets(repo_root: Path) -> List[Tuple[str, bytes]]:
+    targets: List[Tuple[str, bytes]] = []
+    for dirpath, dirnames, filenames in os.walk(repo_root):
+        dirnames[:] = [d for d in dirnames if not should_skip_path(f"{d}/placeholder")]
+        for fn in filenames:
+            full = Path(dirpath) / fn
+            rel = str(full.relative_to(repo_root)).replace("\\", "/")
+            if should_skip_path(rel):
+                continue
+            try:
+                if full.stat().st_size > MAX_FILE_BYTES:
+                    continue
+                targets.append((rel, full.read_bytes()))
+            except OSError:
+                continue
+    return targets
+
+
+def _run_rule_engine(code: str, rel_path: str) -> List[Dict[str, Any]]:
+    from hybrid_detection import rule_based_scan
+    from scan_cache import matching_rule_categories
+
+    # Keyword gate: skip rule engine if no risky keywords exist in file
+    if not matching_rule_categories(code) and not rel_path.lower().endswith(
+        (".yaml", ".yml", ".tf", ".hcl", "dockerfile", ".txt", "package.json")
+    ):
+        return []
+
+    raw_hits = rule_based_scan(code, filename=rel_path)
+    out: List[Dict[str, Any]] = []
+    for h in raw_hits:
+        sev = str(h.get("severity", "LOW")).upper()
+        cwe = str(h.get("cwe_id", "CWE-000"))
+        action = "BLOCK" if sev == "CRITICAL" else "WARN"
+        out.append({
+            "rule_id": f"RULE-{cwe}",
+            "cwe_id": cwe,
+            "title": h.get("title", "Rule finding"),
+            "severity": sev,
+            "file": rel_path,
+            "line": int(h.get("line", 1)),
+            "snippet": str(h.get("content", ""))[:180],
+            "message": h.get("description", ""),
+            "fix": h.get("fix") or get_fix_template(cwe),
+            "source": "rule-engine",
+            "action": action,
+        })
+    return out
+
+
+def decide_action(findings: List[Dict[str, Any]]) -> str:
+    """
+    Decision policy:
+      - BLOCK on confirmed secret patterns, Zip-Slip/symlink archive escapes, or CRITICAL rule hits.
+      - WARN on HIGH/MEDIUM/model-only findings.
+      - PASS otherwise.
+    """
+    if any(f.get("action") == "BLOCK" for f in findings):
+        return "BLOCK"
+    if any(f.get("action") == "WARN" for f in findings):
+        return "WARN"
+    return "PASS"
+
+
+def run_scan(
+    mode: str,
+    repo_root: Path = Path("."),
+    rev_range: Optional[str] = None,
+    use_model: bool = False,
+    model_dir: Path = Path("models/qwen_v2_5_onnx"),
+    db_path: Path = Path(".codeshield/history.sqlite"),
+    time_limit_s: float = 120.0,
+    strict_threshold: bool = False,
+    targets_override: Optional[List[Tuple[str, bytes]]] = None,
+) -> Dict[str, Any]:
+    t0 = time.perf_counter()
+    repo_root = repo_root.resolve()
+    store = LocalStore(db_path)
+    suppressions = store.get_suppressions()
+
+    if targets_override is not None:
+        targets = targets_override
+    elif mode == "staged":
+        targets = collect_staged_targets(repo_root)
+    elif mode == "range":
+        if not rev_range:
+            raise ValueError("--range <base>..<head> is required for range mode.")
+        targets = collect_range_targets(repo_root, rev_range)
+    else:
+        targets = collect_all_targets(repo_root)
+
+    model: Optional[OfflineOnnxModel] = OfflineOnnxModel(model_dir) if use_model else None
+    all_findings: List[Dict[str, Any]] = []
+    unscanned: List[Dict[str, Any]] = []
+    files_scanned = 0
+    suppressed_count = 0
+
+    for rel_path, blob in targets:
+        if time.perf_counter() - t0 >= time_limit_s:
+            unscanned.append({"file": rel_path, "reason": "timeout"})
+            continue
+
+        if len(blob) > MAX_FILE_BYTES:
+            unscanned.append({"file": rel_path, "reason": f"exceeds {MAX_FILE_BYTES // (1024*1024)}MB limit"})
+            continue
+
+        ext = Path(rel_path).suffix.lower()
+        bin_sig = detect_binary_signature(blob)
+        if bin_sig is not None:
+            if ext in ARCHIVE_EXTS and blob.startswith(b"PK\x03\x04"):
+                all_findings.extend(inspect_zip_safe(io.BytesIO(blob), source_name=rel_path))
+            else:
+                # Flag binary, optionally run local ClamAV / YARA (never execute!)
+                opt = screen_binary_optional_tools(repo_root / rel_path)
+                for alert in opt["alerts"]:
+                    all_findings.append({
+                        "rule_id": "CS-BIN-MALWARE",
+                        "cwe_id": "CWE-506",
+                        "title": "Binary flagged by local scanner",
+                        "severity": "CRITICAL",
+                        "file": rel_path,
+                        "line": 1,
+                        "snippet": bin_sig,
+                        "message": alert,
+                        "fix": "Remove suspicious binary from repository.",
+                        "source": "binary-gate",
+                        "action": "BLOCK",
+                    })
+                unscanned.append({"file": rel_path, "reason": f"binary ({bin_sig})"})
+            continue
+
+        code = blob.decode("utf-8", errors="ignore")
+        files_scanned += 1
+
+        # 1. Secrets (built-in redacted + optional local gitleaks)
+        all_findings.extend(scan_secrets_in_text(code, rel_path))
+        all_findings.extend(run_gitleaks_if_available(code, rel_path))
+
+        # 2. Dependencies (requirements.txt, package.json)
+        all_findings.extend(scan_dependencies(code, rel_path))
+
+        # 3. Keyword-gated deterministic rules
+        all_findings.extend(_run_rule_engine(code, rel_path))
+
+        # 4. Optional offline ML model (C/C++ functions via Tree-sitter, cached!)
+        if model is not None and ext in {".c", ".cpp", ".cc", ".cxx", ".h", ".hpp"}:
+            if model.ensure_loaded():
+                from parser_treesitter import parse_functions_from_code
+                funcs = parse_functions_from_code(code, file_path=rel_path)
+                thresh = model.strict_threshold if strict_threshold else model.warn_threshold
+                for fn in funcs:
+                    if time.perf_counter() - t0 >= time_limit_s:
+                        unscanned.append({"file": f"{rel_path}:{fn.start_line}", "reason": "timeout"})
+                        break
+                    ck = cache_key(fn.code, DEFAULT_MODEL_VERSION, RULES_VERSION)
+                    score = store.get_cached_score(ck)
+                    if score is None:
+                        pred = model.score_function(fn.code)
+                        score = float(pred["score"])
+                        store.put_cached_score(ck, score, DEFAULT_MODEL_VERSION)
+                    if score >= thresh:
+                        # Model-only findings ALWAYS warn (never block alone per plan.md)
+                        all_findings.append({
+                            "rule_id": "ML-QWEN-V2.4",
+                            "cwe_id": "CWE-ML",
+                            "title": f"ML risk warning in `{fn.func_name}` (score={score:.2f})",
+                            "severity": "MEDIUM" if score < model.strict_threshold else "HIGH",
+                            "file": rel_path,
+                            "line": fn.start_line,
+                            "snippet": f"function {fn.func_name} (lines {fn.start_line}-{fn.end_line})",
+                            "message": f"Offline Qwen2.5-Coder INT8 scored {score:.3f} >= {thresh:.3f} (calibrated T={model.temperature}).",
+                            "fix": "Manually inspect data flow in this function for memory safety or input handling issues.",
+                            "source": "ml-onnx-int8",
+                            "action": "WARN",
+                        })
+            else:
+                unscanned.append({"file": rel_path, "reason": f"model unavailable: {model.load_error}"})
+
+    # Attach fingerprints and filter user-suppressed false alarms
+    active_findings: List[Dict[str, Any]] = []
+    for f in all_findings:
+        fp = finding_fingerprint(f)
+        f["fingerprint"] = fp
+        if fp in suppressions:
+            suppressed_count += 1
+            continue
+        active_findings.append(f)
+
+    # Sort BLOCK first, then by severity
+    sev_order = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3}
+    active_findings.sort(key=lambda f: (0 if f["action"] == "BLOCK" else 1, sev_order.get(f["severity"], 4)))
+
+    result = {
+        "mode": mode,
+        "decision": decide_action(active_findings),
+        "files_scanned": files_scanned,
+        "findings": active_findings,
+        "suppressed_count": suppressed_count,
+        "unscanned": unscanned,
+        "duration_s": round(time.perf_counter() - t0, 3),
+    }
+    store.record_scan(result)
+    store.close()
+    return result

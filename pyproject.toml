@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "codeshield"
+version = "2.6.0"
+description = "Offline vulnerability and secret scanner with Git hooks and calibrated Qwen2.5-Coder ONNX INT8"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+]
+
+[project.optional-dependencies]
+ml = [
+    "onnxruntime",
+    "transformers",
+    "tree-sitter",
+    "tree-sitter-c",
+    "tree-sitter-cpp",
+]
+
+[project.scripts]
+codeshield = "codeshield.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["codeshield*"]

@@ -184,6 +184,22 @@ Running log of what was built, measured, and discovered in each version.
 
 ---
 
-## Next: v2.6 — Offline Product & Git Hooks
-- Build `codeshield init`, `codeshield scan --staged`, `codeshield scan --range <base>..<head>`, and `codeshield scan --all`.
-- Secrets (Gitleaks / redacted patterns), offline OSV dependency lookup, CWE fix templates, binary/archive safety, SQLite scan history, false-alarm suppression with reason, terminal/JSON/SARIF/PDF reports.
+## v2.6.0 — Offline Product & Git Hooks (DONE)
+- **Status:** Done & tagged `v2.6.0` (verified strictly offline).
+- **Package:** `codeshield/` + `pyproject.toml` (run via `python -m codeshield` or `pip install -e .` → `codeshield`).
+- **Built modules:**
+  - `codeshield/gates.py` — unsafe path skip, binary magic-byte detection (never executes), optional local ClamAV/YARA, Zip-Slip & symlink archive protection with size/count/depth limits.
+  - `codeshield/secrets.py` — built-in secret patterns + Shannon entropy + optional local `gitleaks --redact` (strict redaction in all outputs).
+  - `codeshield/deps.py` — offline known-malicious check + optional offline OSV JSON & package-name list (`requirements.txt`, `package.json`).
+  - `codeshield/fixes.py` — CWE remediation templates.
+  - `codeshield/store.py` — local SQLite history, score cache (`sha256(code + model_version + rules_version)`), and false-alarm suppressions requiring a written reason (no MongoDB Atlas, no telemetry).
+  - `codeshield/model_onnx.py` — offline `MatMulNBits` INT8 runner (`T=1.3500`, warn `0.7450`, strict `0.8200`, sliding windows + max pooling).
+  - `codeshield/reports.py` — terminal, JSON, SARIF 2.1.0, and self-contained PDF 1.4 exporters.
+  - `codeshield/scanner.py` & `codeshield/cli.py` — `init`, `scan --staged` (reads **staged Git blobs** via `git show :path`), `scan --range <base>..<head>`, `scan --all`, `suppress`, `history`.
+- **Tests:** `codeshield/tests/test_v2_6_offline.py` — **all 5 offline test suites PASSED**.
+
+---
+
+## Next: v2.7 — CI/CD & Web App
+- GitHub Action scanning PR diffs with optional SARIF upload (`contents: read`, `security-events: write`) and self-hosted runner support.
+- Update web dashboard/model comparison to surface v2.4–v2.6 metrics and offline SARIF/JSON reports.

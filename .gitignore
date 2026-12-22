@@ -25,6 +25,8 @@ train/
 valid/
 dataset_dict.json
 tokenize_meta.json
+.codeshield/
+*.sqlite
 
 # Other
 .DS_Store
