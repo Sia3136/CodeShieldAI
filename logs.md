@@ -268,3 +268,48 @@ Running log of what was built, measured, and discovered in each version.
   - `vulnserver.c:ConnectionHandler`: **`0.8543`** raw & no-comments (`WARN(strict)`, `delta=0.0000`).
   - `vulnserver.c:Function1`: `0.0110` raw & no-comments (confirms length bias on tiny 3-line `strcpy`).
   - `program3.c:main`: **`0.8451`** raw (`WARN(strict)`) → `0.6829` no-comments (`delta=-0.1622`).
+
+---
+
+## v3.2 (Run 1/3) — Java Fine-Tune (`MegaVul`, `1:5` Real Imbalance — DONE)
+- **Status:** Trained on Kaggle **GPU T4 x2**, calibrated on `valid` (`6,088` fn, `347` vuln), evaluated **once** on unseen `test` (`6,088` fn, `347` vuln). Adapter saved to gitignored `models/qwen_v3_2_java/`.
+- **Report:** `reports/v3_2_java_final_eval.{json,md}` | **Config:** `config/thresholds.json` (`java`).
+- **Training sanity check:** 50-sample overfit loss dropped cleanly `1.9829 → 0.0470`.
+- **Training progress (`valid`, raw `t=0.50`):**
+  - Epoch 1 (`1,105.7s`): `train_loss=0.4474`, `PR-AUC=0.3497`, `ROC-AUC=0.8230`, `F1=0.3296`, `FPR=8.34%`
+  - Epoch 2 (`2,468.3s`): `train_loss=0.3228`, `PR-AUC=0.4478`, `ROC-AUC=0.8961`, `F1=0.3396`, `FPR=0.85%`
+- **Final Unseen `test.jsonl` Results (locked `T = 1.1616`):**
+  - `valid PR-AUC = 0.4836` | **`test PR-AUC = 0.4908`** | **`test ROC-AUC = 0.9010`** (zero overfitting!)
+  - `Best-F1` lock (`t = 0.5050`): **F1 `0.4845`**, Precision `0.4258`, Recall `0.5620`, FPR `4.58%` (`195` TP / `263` FP)
+  - `FPR <= 2%` lock (`t = 0.7500`): **F1 `0.4646`**, Precision **`0.5587`**, Recall `0.3977`, FPR **`1.90%`** (`138` TP / `109` FP)
+  - `FPR <= 1%` lock (`t = 0.8450`): **F1 `0.4483`**, Precision **`0.6928`**, Recall `0.3314`, FPR **`0.89%`** (`115` TP / `51` FP)
+- **Next:** `v3.2` Run 2/3 (`javascript` — in progress on Kaggle) and Run 3/3 (`python`).
+
+---
+
+## v3.2 (Run 2/3) — Python Fine-Tune (`S-AIR-L/PyCode-Vul`, MIT — DONE, Shortcut Audit Flagged)
+- **Status:** Trained on Kaggle **GPU T4 x2** (`11,926.3s` ≈ 3.3h), adapter saved to gitignored `models/qwen_v3_2_python/`, report in `reports/v3_2_python_final_eval.{json,md}`.
+- **Training progress (`valid`, `2,117` fn / `902` vuln):**
+  - Epoch 1: `train_loss=0.4102`, `PR-AUC=0.9906`, `F1=0.9639`, `FPR=3.70%`
+  - Epoch 2: `train_loss=0.0766`, `PR-AUC=0.9975`, `F1=0.9856`, `FPR=1.07%`
+  - Epoch 3: `train_loss=0.0122`, `PR-AUC=0.9986`, `ROC-AUC=0.9991`, `F1=0.9850`, `FPR=1.07%`
+- **Final Unseen `test.jsonl` (`3,558` fn, `1,597` vuln = `44.9%`, locked `T = 2.2310`):**
+  - **`PR-AUC = 0.9977`**, **`ROC-AUC = 0.9983`**, `ECE: 0.0125 → 0.0073`
+  - `Best-F1` lock (`t = 0.6750`): **F1 `0.9844`**, Precision `0.9837`, Recall `0.9850`, FPR `1.33%` (`1,573` TP / `26` FP)
+- **Honest skepticism note:** `0.9977` PR-AUC on a real-world vulnerability dataset is **suspiciously high** compared to PrimeVul (`0.1715`) and MegaVul Java (`0.4908`). **Audit confirmed:** `train` comes from only `13` vuln / `15` safe repos and `test` comes from the **exact same `12` vuln / `15` safe repos** (`vuln` avg `3,249` chars vs `safe` `2,180` chars). Must validate on **OOD real Python repos** (`PyGoat` / `zenodo/data_Python.csv`) before claiming real-world accuracy!
+
+---
+
+## v3.2 (Run 3/3) — JavaScript Fine-Tune (`Kaggle 10-CWE + sijjeel`, DONE — OOD Check Pending)
+- **Status:** Trained on Kaggle **GPU T4 x2** (`17,376.1s` ≈ 4.8h), calibrated on `valid` (`2,437` fn / `1,019` vuln), evaluated **once** on unseen `test` (`2,437` fn / `1,110` vuln = `45.55%`).
+- **Sanity check:** 50-sample overfit loss dropped `3.9822 → 0.0066`.
+- **Training progress (`valid`):**
+  - Epoch 1 (`5,468.1s`): `train_loss=0.5727`, `PR-AUC=0.9295`, `ROC-AUC=0.9411`, `F1=0.8395`, `FPR=14.81%`
+  - Epoch 2 (`11,447.3s`): `train_loss=0.2454`, `PR-AUC=0.9429`, `ROC-AUC=0.9526`, `F1=0.8602`, `FPR=10.65%`
+  - Epoch 3 (`17,376.1s`): `train_loss=0.1457`, `PR-AUC=0.9449`, `ROC-AUC=0.9538`, `F1=0.8559`, `FPR=11.28%`
+- **Final Unseen `test.jsonl` Results (locked `T = 2.4187`):**
+  - `valid PR-AUC = 0.9449` | **`test PR-AUC = 0.9568`** | **`test ROC-AUC = 0.9583`** | `ECE: 0.0675 → 0.0178`
+  - `Best-F1` lock (`t = 0.4400`): **F1 `0.8740`**, Precision `0.8495`, Recall `0.9000`, FPR `13.34%` (`999` TP / `177` FP)
+  - `FPR <= 2%` lock (`t = 0.8100`): **F1 `0.8036`**, Precision **`0.9743`**, Recall `0.6838`, FPR **`1.51%`** (`759` TP / `20` FP)
+  - `FPR <= 1%` lock (`t = 0.8650`): **F1 `0.7806`**, Precision **`0.9862`**, Recall `0.6459`, FPR **`0.75%`** (`717` TP / `10` FP)
+- **Caveat:** Dataset is `~45.6%` vuln balanced and includes some minified JS fragments; validate on **OOD real JS repos** (`NodeGoat` / `zenodo/data_JavaScript.csv`) before claiming real-world accuracy!
