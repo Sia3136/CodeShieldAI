@@ -324,3 +324,14 @@ Running log of what was built, measured, and discovered in each version.
   - `codeshield/tests/test_v3_3_taint_js.py` (4/4 PASS) + added to `.github/workflows/codeshield-tests.yml`.
   - `scripts/update_offline_osv.py` — refreshes `data/offline_osv.json` from OSV.dev bulk dumps (`PyPI`, `npm`, `Maven`).
 - **In Progress:** Kaggle run of `notebooks/v3_2_ood_and_export.ipynb` (user will paste OOD results + exported `java` ONNX once finished).
+
+---
+
+## v3.2 OOD Reality Check & Java INT8 ONNX Export (DONE — Crucial Catch!)
+- **OOD Evaluation on 500 strictly unseen Zenodo `(vul_code, patch)` pairs:**
+  - **`python` (`PyCode-Vul`, 13-repo overlap) — REJECTED:** `PR-AUC=0.4754`, **`ROC-AUC=0.4364`**, **Pair acc=`42.20%`** (worse than coin flip!), `F1=0.2479`, `FPR=25.80%` (`TP=89, FP=129`). Proved `0.9977` in-dist PR-AUC was **repo memorization**, NOT real vulnerability detection. Keep rules + `python-taint` active in production; do NOT ship this adapter.
+  - **`javascript` (`Kaggle 10-CWE + sijjeel`) — REJECTED:** `PR-AUC=0.5929`, **`ROC-AUC=0.5750`**, **Pair acc=`54.20%`**, `F1=0.6514`, **`FPR=94.60%`** (`TP=470, FP=473`). Balanced/minified training set collapsed on real unseen JS patches. Keep rules + `js-taint` active in production; do NOT ship this adapter.
+- **Java (`MegaVul`, real `5.70%` imbalance) — EXPORTED & WINNER:**
+  - Exported `qwen_v3_2_java_onnx/model_int8_wo.onnx` (`MatMulNBits` INT8 WO, **`2,300.6 MB`**, `opset=18`, `286.3s` export).
+  - Numerical agreement: PyTorch `[-2.0244, -8.7072]` vs FP32 `[-2.0244, -8.7072]` (`diff=6e-6`) vs **`MatMulNBits` INT8 WO `[-1.9992, -8.6327]` (`max_abs_diff=0.0745`)** vs naive `QUInt8` (`max_abs_diff=2.2875`, rejected again!).
+- **Production ML Scope (Honest):** CodeShield ships fine-tuned `Qwen2.5-Coder-1.5B` INT8 ONNX for **`c_cpp`** (`PrimeVul`, `PR-AUC=0.1715`) and **`java`** (`MegaVul`, `PR-AUC=0.4908`, `ROC-AUC=0.9010`, `F1=0.4845`), while **Python & JS/TS** are protected by **deterministic rules + cross-file taint tracing + secret scanning**.
