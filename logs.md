@@ -313,3 +313,14 @@ Running log of what was built, measured, and discovered in each version.
   - `FPR <= 2%` lock (`t = 0.8100`): **F1 `0.8036`**, Precision **`0.9743`**, Recall `0.6838`, FPR **`1.51%`** (`759` TP / `20` FP)
   - `FPR <= 1%` lock (`t = 0.8650`): **F1 `0.7806`**, Precision **`0.9862`**, Recall `0.6459`, FPR **`0.75%`** (`717` TP / `10` FP)
 - **Caveat:** Dataset is `~45.6%` vuln balanced and includes some minified JS fragments; validate on **OOD real JS repos** (`NodeGoat` / `zenodo/data_JavaScript.csv`) before claiming real-world accuracy!
+
+---
+
+## v3.2 / v3.3 — OOD Eval Pipeline, JS/TS Cross-File Taint & Offline OSV Updater (DONE — Kaggle OOD Running)
+- **Shipped (`1380fb5`):**
+  - `ml/eval_v3_2_ood.py` + `notebooks/v3_2_ood_and_export.ipynb` — evaluates `python` and `javascript` on unseen Zenodo `(vul_code, patch)` pairs (`PR-AUC`, `ROC-AUC`, `F1`, `FPR`, pairwise ranking accuracy) and exports **`java`** (`MatMulNBits` INT8 WO, `--opset 18 --skip-fp32-after-quant`).
+  - `models/codeshield-v3-2-ood-and-adapters.zip` (`113.57 MB`, gitignored) — single Kaggle upload bundle with all 3 `v3.2` adapters + `data_Python.csv` + `data_JavaScript.csv`.
+  - `codeshield/taint_js.py` — cross-file JS/TS call-graph & taint tracer wired into `codeshield/scanner.py` (`CWE-94`, `CWE-78`, `CWE-89`, `CWE-79`; respects parameterized SQL & `escapeHtml`/sanitizers).
+  - `codeshield/tests/test_v3_3_taint_js.py` (4/4 PASS) + added to `.github/workflows/codeshield-tests.yml`.
+  - `scripts/update_offline_osv.py` — refreshes `data/offline_osv.json` from OSV.dev bulk dumps (`PyPI`, `npm`, `Maven`).
+- **In Progress:** Kaggle run of `notebooks/v3_2_ood_and_export.ipynb` (user will paste OOD results + exported `java` ONNX once finished).

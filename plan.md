@@ -1,6 +1,6 @@
 # CodeShield v2: version-wise plan
 
-> **Current Status:** `v2.0.0`–`v2.8.0` ✅ (GitHub Releases live for `v1.0.0` & `v2.8.0`) · `v3.1.1` ✅ · `v3.2` ✅ *(Java, Python & JS trained — next: OOD checks, ONNX export & **`v3.3`**)*. See [logs.md](logs.md), [CHANGELOG.md](CHANGELOG.md), and `reports/`.
+> **Current Status:** `v2.0.0`–`v2.8.0` ✅ (GitHub Releases live: `v1.0.0`, `v2.8.0`) · `v3.1.1` ✅ · `v3.2` ✅ *(Java/Python/JS trained; OOD + Java ONNX export running on Kaggle)* · `v3.3` 🚧 *(JS/TS cross-file taint + offline OSV updater shipped — next: multi-lang ONNX wiring, line explainability & **`v3.4`**)*. See [logs.md](logs.md), [CHANGELOG.md](CHANGELOG.md), and `reports/`.
 
 ## The product
 
