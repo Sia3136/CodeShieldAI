@@ -23,7 +23,7 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from . import DEFAULT_MODEL_VERSION, RULES_VERSION
+from . import DEFAULT_MODEL_VERSION, JAVA_MODEL_VERSION, RULES_VERSION
 from .deps import scan_dependencies
 from .fixes import get_fix_template
 from .gates import (
@@ -199,7 +199,12 @@ def run_scan(
     else:
         targets = collect_all_targets(repo_root)
 
-    model: Optional[OfflineOnnxModel] = OfflineOnnxModel(model_dir) if use_model else None
+    model: Optional[OfflineOnnxModel] = OfflineOnnxModel(model_dir, language="c_cpp") if use_model else None
+    java_model: Optional[OfflineOnnxModel] = (
+        OfflineOnnxModel(Path("models/qwen_v3_2_java_onnx"), language="java")
+        if use_model and Path("models/qwen_v3_2_java_onnx/model_int8_wo.onnx").exists()
+        else None
+    )
     all_findings: List[Dict[str, Any]] = []
     unscanned: List[Dict[str, Any]] = []
     py_files_for_taint: Dict[str, str] = {}
@@ -299,6 +304,31 @@ def run_scan(
                         })
             else:
                 unscanned.append({"file": rel_path, "reason": f"model unavailable: {model.load_error}"})
+
+        # 4b. Optional offline Java ML model (only when models/qwen_v3_2_java_onnx/ exists locally)
+        if java_model is not None and ext == ".java":
+            if java_model.ensure_loaded():
+                thresh = java_model.strict_threshold if strict_threshold else java_model.warn_threshold
+                ck = cache_key(code, JAVA_MODEL_VERSION, RULES_VERSION)
+                score = store.get_cached_score(ck)
+                if score is None and time.perf_counter() - t0 < time_limit_s:
+                    pred = java_model.score_function(code)
+                    score = float(pred["score"])
+                    store.put_cached_score(ck, score, JAVA_MODEL_VERSION)
+                if score is not None and score >= thresh:
+                    all_findings.append({
+                        "rule_id": "ML-QWEN-V3.2-JAVA",
+                        "cwe_id": "CWE-ML",
+                        "title": f"Java ML risk warning (score={score:.2f})",
+                        "severity": "MEDIUM" if score < java_model.strict_threshold else "HIGH",
+                        "file": rel_path,
+                        "line": 1,
+                        "snippet": f"{rel_path} (lines 1-{code.count(chr(10)) + 1})",
+                        "message": f"Offline Qwen2.5-Coder Java INT8 scored {score:.3f} >= {thresh:.3f} (calibrated T={java_model.temperature}).",
+                        "fix": "Manually inspect input validation, SQL/command construction, deserialization, and authorization in this Java file.",
+                        "source": "ml-onnx-int8-java",
+                        "action": "WARN",
+                    })
 
     # 5. Cross-file Python & JS/TS call graph & source-to-sink taint analysis
     if len(py_files_for_taint) >= 1 and mode in ("range", "all"):

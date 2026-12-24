@@ -1,6 +1,6 @@
 # CodeShield v2: version-wise plan
 
-> **Current Status:** `v2.0.0`–`v2.8.0` ✅ (GitHub Releases live: `v1.0.0`, `v2.8.0`) · `v3.1.1` ✅ · `v3.2` ✅ *(Java INT8 ONNX exported & shipped; Python/JS adapters honestly rejected on OOD Zenodo pairs)* · `v3.3` 🚧 *(JS/TS taint + offline OSV updater shipped)* · Next: **`v3.4`** *(packaging, hygiene & complete `v3` GitHub Release)*. See [logs.md](logs.md), [CHANGELOG.md](CHANGELOG.md), and `reports/`.
+> **Current Status:** `v1.0.0` ✅ · `v2.0.0`–`v2.8.0` ✅ · **`v3.1.0`–`v3.4.0` ✅ (Complete v3 Release live!)** See [logs.md](logs.md), [CHANGELOG.md](CHANGELOG.md), and `reports/`.
 
 ## The product
 

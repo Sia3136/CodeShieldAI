@@ -335,3 +335,12 @@ Running log of what was built, measured, and discovered in each version.
   - Exported `qwen_v3_2_java_onnx/model_int8_wo.onnx` (`MatMulNBits` INT8 WO, **`2,300.6 MB`**, `opset=18`, `286.3s` export).
   - Numerical agreement: PyTorch `[-2.0244, -8.7072]` vs FP32 `[-2.0244, -8.7072]` (`diff=6e-6`) vs **`MatMulNBits` INT8 WO `[-1.9992, -8.6327]` (`max_abs_diff=0.0745`)** vs naive `QUInt8` (`max_abs_diff=2.2875`, rejected again!).
 - **Production ML Scope (Honest):** CodeShield ships fine-tuned `Qwen2.5-Coder-1.5B` INT8 ONNX for **`c_cpp`** (`PrimeVul`, `PR-AUC=0.1715`) and **`java`** (`MegaVul`, `PR-AUC=0.4908`, `ROC-AUC=0.9010`, `F1=0.4845`), while **Python & JS/TS** are protected by **deterministic rules + cross-file taint tracing + secret scanning**.
+
+---
+
+## v3.4.0 — Complete CodeShield v3 Release (DONE)
+- **Version sync:** bumped `pyproject.toml` and `codeshield/__init__.py` to `3.4.0` (`rules-v3.4`).
+- **Multi-language ONNX routing:** updated `codeshield/model_onnx.py` to load calibrated per-language `T` & thresholds from `config/thresholds.json`, and wired optional `models/qwen_v3_2_java_onnx/` scoring into `codeshield/scanner.py`.
+- **Repo hygiene:** added root MIT `LICENSE`, populated `.env.example`, updated `CHANGELOG.md` and `plan.md`.
+- **Verification:** all 4 offline test suites (`v2.6`, `v2.7`, `v3.1`, `v3.3`) PASS.
+- **Release:** tagged `v3.4.0` and published complete v3 GitHub Release (`--latest`).

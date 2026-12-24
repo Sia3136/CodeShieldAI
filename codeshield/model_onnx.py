@@ -25,8 +25,9 @@ def _sigmoid(x: float) -> float:
 
 
 class OfflineOnnxModel:
-    def __init__(self, model_dir: Path = Path("models/qwen_v2_5_onnx")):
+    def __init__(self, model_dir: Path = Path("models/qwen_v2_5_onnx"), language: str = "c_cpp"):
         self.model_dir = Path(model_dir)
+        self.language = language
         self.model_path = self.model_dir / "model_int8_wo.onnx"
         self.meta_path = self.model_dir / "export_meta.json"
         self.tok_dir = self.model_dir / "tokenizer"
@@ -39,7 +40,21 @@ class OfflineOnnxModel:
         self.available = False
         self.load_error: Optional[str] = None
 
-        if self.meta_path.exists():
+        # Prefer language-specific calibrated thresholds from config/thresholds.json
+        cfg_path = _REPO_ROOT / "config" / "thresholds.json"
+        loaded_from_cfg = False
+        if cfg_path.exists():
+            try:
+                lang_cfg = json.loads(cfg_path.read_text(encoding="utf-8")).get(language, {})
+                if "temperature" in lang_cfg and lang_cfg.get("status") == "trained_and_evaluated":
+                    self.temperature = float(lang_cfg["temperature"])
+                    self.warn_threshold = float(lang_cfg.get("default_warn_threshold", self.warn_threshold))
+                    self.strict_threshold = float(lang_cfg.get("strict_threshold_fpr_2pct", self.strict_threshold))
+                    loaded_from_cfg = True
+            except Exception:
+                pass
+
+        if not loaded_from_cfg and self.meta_path.exists():
             try:
                 cal = json.loads(self.meta_path.read_text(encoding="utf-8")).get("calibration_v2_4", {})
                 self.temperature = float(cal.get("temperature", self.temperature))

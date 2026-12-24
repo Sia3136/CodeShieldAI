@@ -4,6 +4,47 @@ All notable releases of **CodeShieldAI** are documented here. Each release secti
 
 ---
 
+## CodeShield v3.4.0 — Complete CodeShield v3 Release
+**Git tag:** [`v3.4.0`](https://github.com/Sia3136/CodeShieldAI/releases/tag/v3.4.0) · **Milestones included:** `v3.1.0` → `v3.4.0` · **Date:** 2026-12-24
+
+> **Headline:** CodeShield v3 brings real-repo noise reduction across 8 open-source codebases, expanded C/C++ memory-safety rules & fix templates, a **production-grade `Qwen2.5-Coder-1.5B` Java model (`PR-AUC 0.4908`, `ROC-AUC 0.9010`, `69.3%` precision at `<1%` FPR)** exported to `MatMulNBits` INT8 ONNX, honest **OOD rejection** of shortcut-prone Python/JS adapters, **cross-file JS/TS taint tracing**, offline OSV updater, CI workflow, MIT `LICENSE`, and full version alignment (`3.4.0`).
+
+### Version-by-Version Milestones
+- **`v3.1.0` / `v3.1.1` — Real-Repo Benchmarks, C/C++ Rules, Tree-sitter & CI:**
+  - **PyGoat:** `47 → 18` findings (**`-62%`**), `17.79s → 5.50s` (preserved `CWE-284`, redacted AWS key, `pickle.loads`, 4 `python-taint` flows).
+  - **NodeGoat:** `43 → 8` findings (**`-81%`**), `6.85s → 6.02s` (8/8 real & redacted).
+  - **DVCP:** `dvcp.c`: `0 → 11` real hits (`CWE-674`, `190` ×3, `787` ×3, `415`, `416`, `369`, `400`), `0` FPs on `target/`/`.d`, `44.22s → 3.69s` (**`12×` faster**); `dvcp_patched.c`: down to `1` genuine residual `CWE-190`.
+  - **vulnserver:** `12 → 9` (`9/9` `strcpy`, **`0` FPs**), `0.25s`.
+  - **vulnerable-c-and-cpp:** `3 → 6` (all real, **`0` FPs**), `0.30s`.
+  - **antirez/sds** *(clean real-world C library)*: **`PASS`, `0` findings**, `0.46s`.
+  - **DVWA** (PHP): `BLOCK`, `94` findings, `17.19s` (caught SQLi + `eval()`).
+  - **Tree-sitter & comment-stripped ML ablation:** `dvcp.c:ProcessImage` jumped `0.4211 → 0.7658` raw (`0.6680` no-comments); `vulnserver.c:ConnectionHandler` held at **`0.8543`** both raw & no-comments.
+  - Added `codeshield/tests/test_v3_1_rules.py`, `.github/workflows/codeshield-tests.yml`, C/C++ remediation templates (`CWE-120/190/369/400/401/415/416/476/674/787`), and explicit whole-file fallback warning.
+- **`v3.2` — Multi-Language ML Training, OOD Check & Java INT8 ONNX Export:**
+  - Built leak-free `data/multilang_v3_2/` (`0 / 0 / 0` cross-split overlap) for **Java (`MegaVul`)**, **Python (`PyCode-Vul`, MIT)**, and **JavaScript (`Kaggle 10-CWE + sijjeel`)**.
+  - **Java (`MegaVul`, real `5.70%` imbalance) — SHIPPED:** `valid PR-AUC=0.4836`, **`test PR-AUC=0.4908`**, **`test ROC-AUC=0.9010`**, `Best-F1=0.4845` (`t=0.505`), `FPR<=2%` `F1=0.4646` (`P=0.5587`, `FPR=1.90%`), `FPR<=1%` `P=0.6928` (`FPR=0.89%`). Exported to **`MatMulNBits` INT8 ONNX** (`2,300.6 MB`, `max_abs_diff=0.0745` vs PyTorch).
+  - **Python & JavaScript — HONESTLY REJECTED AFTER OOD CHECK** (500 unseen Zenodo `(vul_code, patch)` pairs):
+    - Python (`PyCode-Vul`, 13-repo overlap): `in-dist PR-AUC=0.9977` → **`OOD ROC-AUC=0.4364`, pair acc `42.20%`** (repo memorization).
+    - JavaScript (`Kaggle + sijjeel`, balanced/minified): `in-dist PR-AUC=0.9568` → **`OOD ROC-AUC=0.5750`, pair acc `54.20%`, `FPR=94.60%`**.
+    - Production Python & JS/TS protection uses deterministic rules + cross-file taint tracing + secret scanning instead of shipping broken ML models.
+- **`v3.3` — JS/TS Cross-File Taint & Offline OSV Updater:**
+  - Added `codeshield/taint_js.py` (`CWE-94/78/89/79`, parameterized SQL & `escapeHtml` sanitizer aware), wired into `codeshield/scanner.py` with `codeshield/tests/test_v3_3_taint_js.py` (4/4 PASS in CI).
+  - Added `scripts/update_offline_osv.py` to refresh `data/offline_osv.json` for `PyPI`, `npm`, and `Maven`.
+- **`v3.4.0` — Multi-Language ONNX Routing, Version Sync & Repo Hygiene:**
+  - Wired language-specific threshold loading (`config/thresholds.json`) into `codeshield/model_onnx.py` and optional Java INT8 ONNX routing (`models/qwen_v3_2_java_onnx/`) into `codeshield/scanner.py`.
+  - Synced `pyproject.toml`, `codeshield/__init__.py` (`3.4.0`, `rules-v3.4`), added root MIT `LICENSE`, and populated `.env.example`.
+
+### Production Scope (Honest Summary)
+- **ML (`Qwen2.5-Coder-1.5B` `MatMulNBits` INT8 ONNX):** **`c_cpp`** (`PrimeVul`, `PR-AUC=0.1715`, `ROC-AUC=0.8662`, `FPR=2.32%`) and **`java`** (`MegaVul`, `PR-AUC=0.4908`, `ROC-AUC=0.9010`, `FPR=1.90%`).
+- **Python & JS/TS:** deterministic rules + cross-file AST/regex taint tracing + redacted secrets + dependency checks.
+
+### Known Follow-Ups (Future v4)
+- Clean, diverse, imbalanced Python & JS/TS CVE datasets (500+ repos, zero repo overlap) for future ML retraining.
+- Standalone wheel decoupling (`sys.path` removal), VS Code/LSP extension, and optional INT4 `MatMulNBits` CPU benchmark.
+- PHP static DDL `mysqli_query` tuning (`DVWA`) and `OWASP Juice Shop` benchmark.
+
+---
+
 ## CodeShield v3.1.1 — C/C++ Fixes, Clean-C Validation, Tree-sitter & CI
 **Git tag:** [`v3.1.1`](https://github.com/Sia3136/CodeShieldAI/releases/new?tag=v3.1.1) · **Date:** 2026-12-22
 
