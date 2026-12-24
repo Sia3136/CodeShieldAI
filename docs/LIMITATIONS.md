@@ -75,3 +75,30 @@ This document records **every real limitation, false positive, false negative, d
 - **Standalone wheel coupling:** `codeshield/scanner.py` still imports `backend/hybrid_detection.py` and `ml/` via `sys.path` until extracted into a self-contained package.
 - **Dataset licensing & provenance:** Check upstream redistribution terms for `MegaVul` (GPL-3.0 / Kaggle mirror) and Zenodo records before commercial bundling; `PrimeVul` and `PyCode-Vul` are MIT.
 - **Untested areas:** Vulnerable Java repo (e.g., `OWASP/WebGoat` or `OWASP/wrongsecrets`), `OWASP Juice Shop`, live `gitleaks`/ClamAV/YARA integrations, and large-scale end-to-end offline OSV snapshot runs.
+
+---
+
+## 4. Code-Level & Operational Limitations (Found in Full Sweep)
+
+1. **Offline OSV schema mismatch (`deps.py` vs `scripts/update_offline_osv.py`):**
+   - `codeshield/deps.py` looks up `osv_db.get(f"{eco}:{name}", [])` at the top level, while `scripts/update_offline_osv.py` outputs `{"generated_at": ..., "ecosystems": {"pypi": {"pkg": [...]}}}`. Needs alignment before live OSV snapshots work automatically.
+2. **Dependency scanning scope & missing version-range matching:**
+   - `deps.py` only parses `requirements*.txt` and `package.json` (not `pom.xml`, `build.gradle`, `go.mod`, `Cargo.toml`, `pyproject.toml`, `Gemfile`, or `composer.json`) and matches **package names only** (not vulnerable version ranges).
+   - `data/offline_osv.json` and `data/offline_packages.json` are not generated/bundled yet, so offline dep scanning currently relies only on the 6-entry built-in `KNOWN_MALICIOUS` map.
+3. **Java ML local model & method parsing:**
+   - `models/qwen_v3_2_java_onnx/` is exported on Kaggle but not yet downloaded locally (only the LoRA adapter `models/qwen_v3_2_java/` is present), so `--use-model` skips Java scoring until placed in `models/`.
+   - `ml/parser_treesitter.py` currently parses **C/C++ functions only**, so Java ONNX scoring runs on whole `.java` files instead of individual methods.
+4. **Hardcoded `v2.4` metadata in `merge_and_export_onnx.py`:**
+   - Exporting non-C/C++ adapters writes C/C++ default calibration values (`T=1.35`, `warn=0.745`, `strict=0.82`) into `export_meta.json`. `codeshield/model_onnx.py` correctly overrides this from `config/thresholds.json`, so standalone `export_meta.json` should not be used directly for Java.
+5. **Archive gate supports ZIP-format only:**
+   - `codeshield/gates.py` inspects `PK\x03\x04` archives (`.zip`, `.whl`, `.jar`, `.egg`) for Zip-Slip/symlinks/size/depth. `.tar`, `.gz`, and `.tgz` files are skipped as binaries without entry-level inspection.
+6. **File size & scan timeout limits:**
+   - Files larger than **`5 MB`** are skipped (reported under `unscanned`), and default scan timeout is **`120s`**.
+7. **No inline suppression comments:**
+   - Suppressions are stored in SQLite via `codeshield suppress <fingerprint> --reason "..."` — inline comments like `# codeshield: ignore` or `// nosec` are not supported yet.
+8. **No `gitleaks` / `ClamAV` / `YARA` bundled:**
+   - Binary malware screening and Gitleaks integration are opt-in and only run if installed separately on `PATH`; otherwise built-in redacted regex/entropy and magic-byte gates run alone.
+9. **Web app & CI limitations:**
+   - Hosted Hugging Face Spaces free-tier backend sleeps after idle periods.
+   - `frontend/` + `backend/` self-hosting requires external MongoDB and OAuth env vars (`.env.example`); the offline CLI does not.
+   - `codeshield/tests/` runs only offline rule/taint/policy tests in CI (no ONNX model inference tests in GitHub Actions due to the 2.3 GB weights).
