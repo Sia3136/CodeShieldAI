@@ -344,3 +344,15 @@ Running log of what was built, measured, and discovered in each version.
 - **Repo hygiene:** added root MIT `LICENSE`, populated `.env.example`, updated `CHANGELOG.md` and `plan.md`.
 - **Verification:** all 4 offline test suites (`v2.6`, `v2.7`, `v3.1`, `v3.3`) PASS.
 - **Release:** tagged `v3.4.0` and published complete v3 GitHub Release (`--latest`).
+
+---
+
+## v3.4 Real-World Validation & v4.1 Planning (DONE)
+- **Archived raw Kaggle OOD reports:** moved `ood_reports/*` → `reports/v3_2_ood_eval_{python,javascript}.{json,md}`.
+- **Benchmarked 5 more fresh real-world repos (12 total — full table in `docs/LIMITATIONS.md`):**
+  - `cr0hn/vulnerable-node` (vuln JS/Express): **`BLOCK`**, `24` findings, `9.33s` (2 redacted AWS keys, `eval`, SQLi, **3 real `js-taint` flows** on first real-repo run; minor `DOMParser(..., "text/html")` `CWE-611` FP).
+  - `pallets/flask` (safe Python): **`WARN`**, **`1`** finding across `231` files (`15.89s`, `src/flask/cli.py:1021`).
+  - `spring-projects/spring-petclinic` (safe Java): **`PASS`**, **`0`** findings across `123` files (`9.46s`).
+  - `DaveGamble/cJSON` (safe C89): flagged literal-source `strcpy(out, "null")` and pre-sized `sprintf` (`CWE-120` — queued for `WARN` downgrade).
+  - `expressjs/express` (safe JS): `60` findings — surfaced string-literal `'javascript:eval(...)'` in `test/`, demo secrets in `examples/`, and `.ejs` static `include('../header')` (`CWE-22`).
+- **Published:** `docs/LIMITATIONS.md` (Sections 1–4, all real-repo & code-level limits) and `docs/v4-plan.md` (non-blocking automation stack: `pre-commit` `<1s` + VS Code on-save + CI PR diff + opt-in `pre-push` ML + 2-stage `--smart-ml` whole-repo funnel + web app parity).

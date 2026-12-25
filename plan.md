@@ -226,5 +226,6 @@ See the full actionable breakdown in [docs/v4-plan.md](docs/v4-plan.md) targetin
 - **`4.1.1` Bugs & schema:** unify offline OSV schema (`deps.py` ↔ `update_offline_osv.py`), fix `merge_and_export_onnx.py` metadata, add `.tar`/`.tgz`/`.gz` archive gate, inline ignore comments.
 - **`4.1.2` Real-repo FP tuning:** `express` (string-literal `eval`, `.ejs` includes, `--skip-tests`/`--skip-examples`), `vulnerable-node` (`DOMParser` `text/html`), `DVWA` (static PHP DDL), `cJSON` (literal-source `strcpy` → `WARN`), `flask` (CLI `os.environ.get`).
 - **`4.1.3` Java & deps:** local `models/qwen_v3_2_java_onnx/` + `tree-sitter-java` method parsing + `pom.xml`/`go.mod`/`Cargo.toml`/`pyproject.toml` + version ranges.
-- **`4.1.4` Packaging & DX:** standalone wheel (no `sys.path` coupling), `download-models`/`update-db`, `test_v4_1_regressions.py`.
+- **`4.1.4` Automation, Smart ML & Packaging:** non-blocking `pre-commit` (`<1s`) + VS Code on-save (`--file`) + CI PR diff + opt-in `pre-push` ML + 2-stage `--smart-ml` funnel + web app parity/model comparison + standalone wheel.
 - **`4.1.5` Future ML:** diverse 500+ repo imbalanced Python/JS datasets + C/C++ short-function/comment-stripped retrain, gated by OOD `ROC-AUC >= 0.75`.
+- **`4.1.6` Expanded Testing:** `WebGoat`/`wrongsecrets`, `Juice Shop`, older C CVE tag, `fastapi`, `axios`, `petclinic` w/ Java ONNX, live OSV, `.tar.gz`, inline ignore, CI regressions.

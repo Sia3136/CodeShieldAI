@@ -1,0 +1,20 @@
+{
+  "generated_at": "2026-12-24T12:01:30.287990+00:00",
+  "language": "python",
+  "csv": "/kaggle/input/datasets/siyarozani/codeshield-v3-2-ood-and-adapters/zenodo/data_Python.csv",
+  "pairs": 500,
+  "temperature": 2.231,
+  "threshold": 0.54,
+  "eval_time_s": 58.64,
+  "pair_ranking_acc": 0.422,
+  "pr_auc": 0.4754,
+  "roc_auc": 0.4364,
+  "precision": 0.4083,
+  "recall": 0.178,
+  "f1": 0.2479,
+  "fpr": 0.258,
+  "tp": 89,
+  "fp": 129,
+  "tn": 371,
+  "fn": 411
+}

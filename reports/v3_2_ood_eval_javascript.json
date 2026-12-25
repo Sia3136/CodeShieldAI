@@ -1,0 +1,20 @@
+{
+  "generated_at": "2026-12-24T12:05:55.833713+00:00",
+  "language": "javascript",
+  "csv": "/kaggle/input/datasets/siyarozani/codeshield-v3-2-ood-and-adapters/zenodo/data_JavaScript.csv",
+  "pairs": 500,
+  "temperature": 2.4187,
+  "threshold": 0.81,
+  "eval_time_s": 252.7,
+  "pair_ranking_acc": 0.542,
+  "pr_auc": 0.5929,
+  "roc_auc": 0.575,
+  "precision": 0.4984,
+  "recall": 0.94,
+  "f1": 0.6514,
+  "fpr": 0.946,
+  "tp": 470,
+  "fp": 473,
+  "tn": 27,
+  "fn": 30
+}
