@@ -416,3 +416,17 @@ Running log of what was built, measured, and discovered in each version.
     - `safe_java` (`getPetName`): **`0.0597` (`PASS`)** in **`1.23s`**
     - `vuln_java` (`findUser` SQLi): **`0.8558` (`WARN`, above strict `0.75`)** in **`1.99s`**
   - Both production ONNX models (`c_cpp` & `java`) now verified `[OK]` locally.
+
+---
+
+## v4.1 Wave 4: 4 New Real-World Repos + Live Java ONNX Evaluation (`19` Total Repos)
+- **Updated:** `docs/LIMITATIONS.md` (full verified matrix, resolved items, and newly discovered `v4.2` gaps).
+- **New deterministic scans (`task-1392`):**
+  - `we45/Vulnerable-Flask-App`: **`BLOCK`**, `18` files, **`19` hits** (`0.72s`) — JWT `CWE-347`, `eval` `CWE-94`×2, **`python-taint` SQLi `CWE-89`**, `CWE-312`, SSRF `CWE-918`, **`13` live `offline-osv`**.
+  - `WebGoat/WebGoat` (`--skip-tests`): **`BLOCK`**, `1,432` files, `334` hits (`18.75s`) — `31` live `offline-osv`, `16` `CWE-22`, `11` `CWE-611`, `6` `CWE-78`; surfaced **`245` `CWE-312` `token`/`Token` noise hits** (239 `.js` + regexes), `.adoc` leak (`3` FPs), `src/it/` test leak, and **`0` deterministic Java `CWE-89` rule hits**.
+  - `0c34/govwa` (vuln Go): `WARN`, `53` files, `1` hit (`jquery-3.2.1-min.js` `CWE-338` only!) — **confirmed Go blind spot** (no `_scan_go` / taint) and `-min.js` hyphenated minified gate gap.
+  - `tokio-rs/mini-redis` (Rust): `PASS`, `34` files, `0` hits (`0.85s`) — confirmed no Rust rules (`_scan_rust`) or `tree-sitter-rust` yet.
+- **Live Java `MatMulNBits` INT8 ONNX (`--smart-ml` + `tree-sitter-java`, CPU offline):**
+  - `spring-petclinic` (safe Java, `11/203` candidates = `94.6%` skipped): **`8/203` warned (`3.9%` FPR), `4/203` strict (`2.0%` FPR)** — `6` of `8` warnings were in `src/test/`.
+  - `WebGoat` `src/it/` (`12` sampled): `11/12` warned, `10/12` strict (`0.7680`–`0.9926`).
+  - `WebGoat` `src/main/` (`10` `jwt` lesson controllers): **`10/10` warned (`100%`), `9/10` strict (`90%`, `0.7442`–`0.9866`)** — honest caveat: `JWTQuiz.answer` (`0.9253`) & `JWTDecodeEndpoint.decode` (`0.8784`) also scored high (auth/JWT keyword sensitivity).
