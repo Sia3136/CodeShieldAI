@@ -1,0 +1,22 @@
+{
+  "name": "codeshield-offline",
+  "displayName": "CodeShield Offline Security Scanner",
+  "description": "Fast on-save offline vulnerability & secret diagnostics powered by CodeShield CLI (zero telemetry).",
+  "version": "4.1.0",
+  "engines": { "vscode": "^1.80.0" },
+  "categories": ["Linters", "Other"],
+  "activationEvents": ["onStartupFinished"],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      { "command": "codeshield.scanCurrentFile", "title": "CodeShield: Scan Current File" }
+    ],
+    "configuration": {
+      "title": "CodeShield",
+      "properties": {
+        "codeshield.pythonPath": { "type": "string", "default": "python", "description": "Python executable used to run `python -m codeshield`." },
+        "codeshield.scanOnSave": { "type": "boolean", "default": true, "description": "Run fast offline rules + secret scan on save (<200ms)." }
+      }
+    }
+  }
+}

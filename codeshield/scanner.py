@@ -30,10 +30,38 @@ from .gates import (
     ARCHIVE_EXTS,
     MAX_FILE_BYTES,
     detect_binary_signature,
+    inspect_tar_safe,
     inspect_zip_safe,
     screen_binary_optional_tools,
     should_skip_path,
 )
+
+# Risk keywords for 2-stage `--smart-ml` funnel (runs ML only on error-prone functions)
+_ML_RISK_KEYWORDS_CPP = (
+    "malloc", "calloc", "realloc", "free(", "memcpy", "memmove", "strcpy", "strcat",
+    "sprintf", "gets(", "scanf", "recv(", "read(", "fread(", "socket", "system(", "popen(", "printf(",
+)
+_ML_RISK_KEYWORDS_JAVA = (
+    "runtime.getruntime", "processbuilder", "statement", "executequery", "objectinputstream",
+    "documentbuilder", "xmlinputfactory", "request", "getparameter", "file(", "paths.get",
+    "cipher", "messagedigest", "sql", "class.forname",
+)
+_TEST_DIRS = {"test", "tests", "__tests__", "spec"}
+_EXAMPLE_DIRS = {"example", "examples", "demo", "demos", "sample", "samples"}
+
+
+def _has_dir_segment(rel_path: str, names: set) -> bool:
+    parts = rel_path.replace("\\", "/").lower().split("/")[:-1]
+    return any(p in names for p in parts)
+
+
+def _is_inline_suppressed(code: str, line_no: int) -> bool:
+    lines = code.splitlines()
+    for idx in (line_no - 1, line_no - 2):
+        if 0 <= idx < len(lines):
+            if "codeshield: ignore" in lines[idx].lower() or "codeshield:ignore" in lines[idx].lower():
+                return True
+    return False
 from .model_onnx import OfflineOnnxModel
 from .secrets import run_gitleaks_if_available, scan_secrets_in_text
 from .store import LocalStore, cache_key, finding_fingerprint
@@ -175,6 +203,9 @@ def run_scan(
     repo_root: Path = Path("."),
     rev_range: Optional[str] = None,
     use_model: bool = False,
+    smart_ml: bool = False,
+    skip_tests: bool = False,
+    skip_examples: bool = False,
     model_dir: Path = Path("models/qwen_v2_5_onnx"),
     db_path: Path = Path(".codeshield/history.sqlite"),
     time_limit_s: float = 120.0,
@@ -209,11 +240,16 @@ def run_scan(
     unscanned: List[Dict[str, Any]] = []
     py_files_for_taint: Dict[str, str] = {}
     js_files_for_taint: Dict[str, str] = {}
+    file_texts: Dict[str, str] = {}
     files_scanned = 0
     suppressed_count = 0
     warned_whole_file = False
 
     for rel_path, blob in targets:
+        if skip_tests and _has_dir_segment(rel_path, _TEST_DIRS):
+            continue
+        if skip_examples and _has_dir_segment(rel_path, _EXAMPLE_DIRS):
+            continue
         if time.perf_counter() - t0 >= time_limit_s:
             unscanned.append({"file": rel_path, "reason": "timeout"})
             continue
@@ -227,6 +263,8 @@ def run_scan(
         if bin_sig is not None:
             if ext in ARCHIVE_EXTS and blob.startswith(b"PK\x03\x04"):
                 all_findings.extend(inspect_zip_safe(io.BytesIO(blob), source_name=rel_path))
+            elif ext in {".tar", ".tgz", ".gz"}:
+                all_findings.extend(inspect_tar_safe(io.BytesIO(blob), source_name=rel_path))
             else:
                 # Flag binary, optionally run local ClamAV / YARA (never execute!)
                 opt = screen_binary_optional_tools(repo_root / rel_path)
@@ -248,6 +286,7 @@ def run_scan(
             continue
 
         code = blob.decode("utf-8", errors="ignore")
+        file_texts[rel_path] = code
         files_scanned += 1
         if ext == ".py":
             py_files_for_taint[rel_path] = code
@@ -278,6 +317,8 @@ def run_scan(
                             file=sys.stderr,
                         )
                         warned_whole_file = True
+                    if smart_ml and not any(kw in fn.code.lower() for kw in _ML_RISK_KEYWORDS_CPP):
+                        continue
                     if time.perf_counter() - t0 >= time_limit_s:
                         unscanned.append({"file": f"{rel_path}:{fn.start_line}", "reason": "timeout"})
                         break
@@ -307,7 +348,9 @@ def run_scan(
 
         # 4b. Optional offline Java ML model (only when models/qwen_v3_2_java_onnx/ exists locally)
         if java_model is not None and ext == ".java":
-            if java_model.ensure_loaded():
+            if smart_ml and not any(kw in code.lower() for kw in _ML_RISK_KEYWORDS_JAVA):
+                pass
+            elif java_model.ensure_loaded():
                 thresh = java_model.strict_threshold if strict_threshold else java_model.warn_threshold
                 ck = cache_key(code, JAVA_MODEL_VERSION, RULES_VERSION)
                 score = store.get_cached_score(ck)
@@ -340,12 +383,13 @@ def run_scan(
         js_taint_res = analyze_js_files(js_files_for_taint)
         all_findings.extend(js_taint_res["findings"])
 
-    # Attach fingerprints and filter user-suppressed false alarms
+    # Attach fingerprints and filter SQLite suppressions + inline `# codeshield: ignore`
     active_findings: List[Dict[str, Any]] = []
     for f in all_findings:
         fp = finding_fingerprint(f)
         f["fingerprint"] = fp
-        if fp in suppressions:
+        src_text = file_texts.get(f.get("file", ""), "")
+        if fp in suppressions or (src_text and _is_inline_suppressed(src_text, int(f.get("line", 1)))):
             suppressed_count += 1
             continue
         active_findings.append(f)

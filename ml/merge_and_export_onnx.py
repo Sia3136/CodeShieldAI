@@ -48,6 +48,8 @@ def main():
     parser.add_argument("--model-name", type=str, default="Qwen/Qwen2.5-Coder-1.5B")
     parser.add_argument("--out-dir", type=Path, default=Path("/kaggle/working/qwen_v2_5_onnx"))
     parser.add_argument("--opset", type=int, default=18)
+    parser.add_argument("--language", type=str, default="c_cpp", help="Language key in thresholds.json (e.g., c_cpp, java).")
+    parser.add_argument("--thresholds-json", type=Path, default=Path("config/thresholds.json"))
     parser.add_argument("--save-merged-hf", action="store_true", help="Also save full merged HF checkpoint (~6 GB).")
     parser.add_argument("--skip-fp32-after-quant", action="store_true", help="Delete FP32 ONNX after INT8 to save disk.")
     args = parser.parse_args()
@@ -192,8 +194,26 @@ def main():
             if p.is_file() and (p.name.endswith(".onnx.data") or p.name.startswith("onnx__")):
                 p.unlink(missing_ok=True)
 
+    cal_meta = {
+        "temperature": 1.3500,
+        "default_warn_threshold": 0.7450,
+        "strict_threshold_fpr_2pct": 0.8200,
+    }
+    if args.thresholds_json and args.thresholds_json.exists():
+        try:
+            lang_cfg = json.loads(args.thresholds_json.read_text(encoding="utf-8")).get(args.language, {})
+            if "temperature" in lang_cfg:
+                cal_meta = {
+                    "temperature": float(lang_cfg["temperature"]),
+                    "default_warn_threshold": float(lang_cfg.get("default_warn_threshold", cal_meta["default_warn_threshold"])),
+                    "strict_threshold_fpr_2pct": float(lang_cfg.get("strict_threshold_fpr_2pct", cal_meta["strict_threshold_fpr_2pct"])),
+                }
+        except Exception:
+            pass
+
     meta = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
+        "language": args.language,
         "model_name": args.model_name,
         "adapter_dir": str(args.adapter_dir),
         "opset": args.opset,
@@ -208,11 +228,8 @@ def main():
         "fp32_logits": fp32_logits.tolist(),
         "int8_logits": int8_logits.tolist(),
         "int8_wo_logits": int8_wo_logits.tolist() if int8_wo_logits is not None else None,
-        "calibration_v2_4": {
-            "temperature": 1.3500,
-            "default_warn_threshold": 0.7450,
-            "strict_threshold_fpr_2pct": 0.8200,
-        },
+        "calibration": cal_meta,
+        "calibration_v2_4": cal_meta,
         "total_export_time_s": round(time.perf_counter() - t0, 1),
     }
     (args.out_dir / "export_meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")

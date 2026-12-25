@@ -18,12 +18,12 @@ from .scanner import run_scan
 from .store import LocalStore
 
 PRE_COMMIT_HOOK = """#!/bin/sh
-# CodeShield v2.6 pre-commit hook (reads STAGED blobs, fast secrets + rules only)
+# CodeShield pre-commit hook (fast secrets + critical rules on STAGED blobs only, <1s)
 python -m codeshield scan --staged
 """
 
-PRE_PUSH_HOOK = """#!/bin/sh
-# CodeShield v2.6 pre-push hook (scans pushed commit range with cached offline model)
+PRE_PUSH_HOOK_ML = """#!/bin/sh
+# CodeShield pre-push hook (opt-in: scans pushed commit range with cached offline ML)
 while read local_ref local_sha remote_ref remote_sha; do
   if [ "$local_sha" = "0000000000000000000000000000000000000000" ]; then
     continue
@@ -33,18 +33,24 @@ while read local_ref local_sha remote_ref remote_sha; do
   else
     range="$remote_sha..$local_sha"
   fi
-  python -m codeshield scan --range "$range" --use-model || exit 1
+  python -m codeshield scan --range "$range" --use-model --smart-ml || exit 1
 done
 """
 
 
-def cmd_init(repo_root: Path) -> int:
+def cmd_init(repo_root: Path, with_push_ml: bool = False) -> int:
     hooks_dir = repo_root / ".git" / "hooks"
     if not hooks_dir.exists():
         print(f"Error: {hooks_dir} not found. Run `codeshield init` inside a Git repository.", file=sys.stderr)
         return 1
 
-    for name, body in [("pre-commit", PRE_COMMIT_HOOK), ("pre-push", PRE_PUSH_HOOK)]:
+    hooks = [("pre-commit", PRE_COMMIT_HOOK)]
+    if with_push_ml:
+        hooks.append(("pre-push", PRE_PUSH_HOOK_ML))
+    else:
+        print("Note: pre-push ML hook is opt-in (pass `--with-push-ml` to enable). CI PR gate handles full checks without slowing pushes.")
+
+    for name, body in hooks:
         hp = hooks_dir / name
         hp.write_text(body, encoding="utf-8", newline="\n")
         hp.chmod(hp.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
@@ -57,8 +63,23 @@ def cmd_scan(args: argparse.Namespace) -> int:
         mode = "staged"
     elif args.range:
         mode = "range"
+    elif args.file:
+        mode = "file"
     else:
         mode = "all"
+
+    targets_override = None
+    if mode == "file":
+        fp = Path(args.file).resolve()
+        if not fp.exists():
+            print(f"Error: File does not exist: {fp}", file=sys.stderr)
+            return 2
+        repo_root = Path(args.repo).resolve()
+        try:
+            rel = str(fp.relative_to(repo_root)).replace("\\", "/")
+        except ValueError:
+            rel = fp.name
+        targets_override = [(rel, fp.read_bytes())]
 
     try:
         result = run_scan(
@@ -66,10 +87,14 @@ def cmd_scan(args: argparse.Namespace) -> int:
             repo_root=Path(args.repo),
             rev_range=args.range,
             use_model=args.use_model,
+            smart_ml=args.smart_ml,
+            skip_tests=args.skip_tests,
+            skip_examples=args.skip_examples,
             model_dir=Path(args.model_dir),
             db_path=Path(args.db),
             time_limit_s=args.timeout,
             strict_threshold=args.strict,
+            targets_override=targets_override,
         )
     except (FileNotFoundError, ValueError, RuntimeError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
@@ -122,16 +147,21 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="codeshield", description="CodeShield v2.6 Offline Scanner")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_init = sub.add_parser("init", help="Install pre-commit and pre-push Git hooks.")
+    p_init = sub.add_parser("init", help="Install fast pre-commit hook (and optional pre-push ML hook).")
     p_init.add_argument("--repo", default=".")
+    p_init.add_argument("--with-push-ml", action="store_true", help="Also install pre-push cached ML hook (opt-in).")
 
-    p_scan = sub.add_parser("scan", help="Scan staged content, a commit range, or the full repo.")
+    p_scan = sub.add_parser("scan", help="Scan staged content, a file, a commit range, or the full repo.")
     grp = p_scan.add_mutually_exclusive_group(required=True)
     grp.add_argument("--staged", action="store_true", help="Scan staged Git blobs (pre-commit).")
-    grp.add_argument("--range", type=str, help="Scan changed files in <base>..<head> (pre-push).")
+    grp.add_argument("--range", type=str, help="Scan changed files in <base>..<head> (CI / pre-push).")
+    grp.add_argument("--file", type=str, help="Scan a single file (fast mode for VS Code on-save).")
     grp.add_argument("--all", action="store_true", help="Full repository scan.")
     p_scan.add_argument("--repo", default=".")
     p_scan.add_argument("--use-model", action="store_true", help="Enable offline ONNX MatMulNBits INT8 model.")
+    p_scan.add_argument("--smart-ml", action="store_true", help="2-stage funnel: run ML only on risk-gated candidate functions.")
+    p_scan.add_argument("--skip-tests", action="store_true", help="Skip test/ and __tests__/ directories.")
+    p_scan.add_argument("--skip-examples", action="store_true", help="Skip examples/ and demo/ directories.")
     p_scan.add_argument("--model-dir", default="models/qwen_v2_5_onnx")
     p_scan.add_argument("--db", default=".codeshield/history.sqlite")
     p_scan.add_argument("--timeout", type=float, default=120.0)
@@ -150,7 +180,7 @@ def main() -> None:
 
     args = parser.parse_args()
     if args.command == "init":
-        sys.exit(cmd_init(Path(args.repo)))
+        sys.exit(cmd_init(Path(args.repo), with_push_ml=args.with_push_ml))
     elif args.command == "scan":
         sys.exit(cmd_scan(args))
     elif args.command == "suppress":

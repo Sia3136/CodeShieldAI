@@ -586,9 +586,17 @@ def _scan_cpp(code: str) -> List[Dict[str, Any]]:
         m_copy = unsafe_copy.search(code_line)
         if m_copy:
             func = m_copy.group(1)
+            # Downgrade constant string-literal strcpy(dst, "null") from CRITICAL to MEDIUM (cJSON C89 pattern)
+            is_literal_copy = (
+                func in {"strcpy", "wcscpy"}
+                and bool(re.search(rf'\b{func}\s*\([^,]+,\s*"(?:\\.|[^"\\])*"\s*\)', code_line))
+            )
             findings.append(_finding(
-                "CWE-120", f"Unsafe Buffer Function: {func}()", "CRITICAL", i, stripped,
-                f"`{func}()` does not check buffer boundaries and can cause stack/heap buffer overflows.",
+                "CWE-120", f"Unsafe Buffer Function: {func}()",
+                "MEDIUM" if is_literal_copy else "CRITICAL",
+                i, stripped,
+                f"`{func}()` does not check buffer boundaries"
+                + (" (string-literal source — verify destination buffer capacity)." if is_literal_copy else " and can cause stack/heap buffer overflows."),
                 f"Replace `{func}` with its safe counterpart: "
                 f"`{'strncpy' if 'cpy' in func else 'strncat' if 'cat' in func else 'fgets' if func == 'gets' else 'snprintf'}`. "
                 "Always pass the destination buffer size."
@@ -894,9 +902,12 @@ def _scan_php(code: str) -> List[Dict[str, Any]]:
                 "Remove eval(). Use safer alternatives like dictionary lookups or JSON parser."
             ))
 
-        # SQL Injection
+        # SQL Injection (strip $GLOBALS["..."] before checking concatenation/superglobals)
         if re.search(r'\b(mysqli_query|mysql_query|PDO::query|PDO::exec)\s*\(', line):
-            if re.search(r'\$_(GET|POST|REQUEST|COOKIE)', line) or ('"' in line or "'" in line and "." in line):
+            line_no_globals = re.sub(r'\$GLOBALS\[[^\]]+\]', '$conn', line)
+            if re.search(r'\$_(GET|POST|REQUEST|COOKIE)', line_no_globals) or (
+                ('"' in line_no_globals or "'" in line_no_globals) and "." in line_no_globals
+            ):
                 findings.append(_finding(
                     "CWE-89", "PHP SQL Injection", "CRITICAL", i, stripped,
                     "Building SQL queries with string concatenation or superglobals allows SQL injection.",
@@ -1125,8 +1136,8 @@ def _scan_generic(code: str, fname: str) -> List[Dict[str, Any]]:
         # --- Path traversal ---
         if re.search(r'\.\./|\.\.\\', stripped):
             if re.search(r'(open|read|write|include|load|file)', stripped, re.IGNORECASE):
-                # Skip static module imports (require("../...")) and CSS url("../...")
-                if not re.search(r'(require\s*\(\s*["\']|url\s*\(\s*["\']?|\bimport\s+)', stripped):
+                # Skip static module imports (require("../...")), CSS url("../..."), and EJS static includes
+                if not re.search(r'(require\s*\(\s*["\']|url\s*\(\s*["\']?|\bimport\s+|include\s*\(\s*["\'])', stripped):
                     findings.append(_finding(
                         "CWE-22", "Path Traversal (../ in File Operation)", "HIGH", i, stripped,
                         "Using `../` in file paths can allow attackers to access files outside the intended directory.",
@@ -1162,19 +1173,21 @@ def _scan_generic(code: str, fname: str) -> List[Dict[str, Any]]:
                     "or libraries like `lodash.merge` with prototype pollution protection."
                 ))
 
-        # --- eval with user input ---
-        if re.search(r'\beval\s*\(', stripped):
-            if re.search(r'(req\.|request\.|params|query|body|input|user)', stripped, re.IGNORECASE):
+        # --- eval with user input (ignore eval(...) inside quoted string literals) ---
+        stripped_no_str = re.sub(r"""(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')""", '""', stripped)
+        if re.search(r'\beval\s*\(', stripped_no_str):
+            if re.search(r'(req\.|request\.|params|query|body|input|user)', stripped_no_str, re.IGNORECASE):
                 findings.append(_finding(
                     "CWE-94", "Code Injection via eval() with User Input", "CRITICAL", i, stripped,
                     "Passing user-controlled data to `eval()` enables arbitrary code execution.",
                     "Never use `eval()` with user input. Use a safe expression parser or JSON.parse() for data."
                 ))
 
-        # --- XXE ---
+        # --- XXE (skip DOMParser(..., "text/html") which does not resolve XML external entities) ---
         if re.search(r'(xml\.etree|minidom|lxml|DOMParser|XMLReader|SAXParser)', stripped, re.IGNORECASE):
             if re.search(r'(parse|load|fromstring|parseString)', stripped, re.IGNORECASE):
-                if not re.search(r'(resolve_entities\s*=\s*False|XMLResolver\s*=\s*null|FEATURE_EXTERNAL)', stripped):
+                is_html_domparser = bool(re.search(r'DOMParser', stripped, re.IGNORECASE) and re.search(r'["\']text/html["\']', stripped, re.IGNORECASE))
+                if not is_html_domparser and not re.search(r'(resolve_entities\s*=\s*False|XMLResolver\s*=\s*null|FEATURE_EXTERNAL)', stripped):
                     findings.append(_finding(
                         "CWE-611", "XML External Entity (XXE) Risk", "HIGH", i, stripped,
                         "XML parsers that resolve external entities are vulnerable to XXE attacks.",

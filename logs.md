@@ -356,3 +356,22 @@ Running log of what was built, measured, and discovered in each version.
   - `DaveGamble/cJSON` (safe C89): flagged literal-source `strcpy(out, "null")` and pre-sized `sprintf` (`CWE-120` — queued for `WARN` downgrade).
   - `expressjs/express` (safe JS): `60` findings — surfaced string-literal `'javascript:eval(...)'` in `test/`, demo secrets in `examples/`, and `.ejs` static `include('../header')` (`CWE-22`).
 - **Published:** `docs/LIMITATIONS.md` (Sections 1–4, all real-repo & code-level limits) and `docs/v4-plan.md` (non-blocking automation stack: `pre-commit` `<1s` + VS Code on-save + CI PR diff + opt-in `pre-push` ML + 2-stage `--smart-ml` whole-repo funnel + web app parity).
+
+---
+
+## v4.1 Core Implementation & Real-Repo Re-Benchmark (DONE — Partial Milestone)
+- **Full report:** `reports/v4_1_real_repo_eval.md`
+- **Completed:**
+  - **`4.1.1` (bugs & schema):** unified `codeshield/deps.py` nested `ecosystems` schema with legacy fallback; added stdlib `inspect_tar_safe()` in `codeshield/gates.py` (`.tar`/`.tgz`/`.gz`); added `--language`/`--thresholds-json` to `ml/merge_and_export_onnx.py` (writes `calibration` + `calibration_v2_4`); added inline `# codeshield: ignore` / `// codeshield: ignore` in `codeshield/scanner.py`.
+  - **`4.1.2` (real-repo FP tuning):** downgraded literal-source C/C++ `strcpy`/`wcscpy` (`CRITICAL → MEDIUM`); fixed PHP `mysqli_query` operator-precedence bug for static DDL; excluded static `.ejs` `include('../...')` (`CWE-22`); stripped quoted literals before `\beval\s*\(` (`CWE-94`); excluded `DOMParser(..., "text/html")` (`CWE-611`); downgraded Python `os.environ` → `open()` taint (`HIGH → LOW`); added `--skip-tests`/`--skip-examples`.
+  - **`4.1.4` (automation, Smart ML & VS Code):** `codeshield init` now installs fast `pre-commit` only by default (`pre-push` ML opt-in via `--with-push-ml`); added `--file`, `--smart-ml` 2-stage keyword funnel for C/C++ & Java ONNX, and local `vscode-extension/` (`package.json`, `extension.js`, `README.md`).
+  - **Tests & CI:** added `codeshield/tests/test_v4_1_regressions.py` to `.github/workflows/codeshield-tests.yml`; updated `test_v2_6_offline.py` to pass `with_push_ml=True`. **All 5 offline suites PASS.**
+- **Real-repo re-benchmark (`task-1044`, 52s):**
+  - `express --all`: `60 → 50` findings (`BLOCK=3, WARN=47`, `13.48s`); **`express --skip-tests --skip-examples`: `PASS`, `0` findings across `22` files (`0.66s`).**
+  - `vulnerable-node`: `24 → 23` findings (`BLOCK=4, WARN=19`, `6.74s` — `DOMParser` FP cleared; AWS keys, `eval`, SQLi, & 3 `js-taint` flows kept).
+  - `cJSON`: `70` findings (`BLOCK=44, WARN=26`, `9.92s` — `26` literal-source `strcpy` downgraded `CRITICAL → MEDIUM`).
+  - `flask`: `1` finding (`src/flask/cli.py:1021` downgraded `HIGH → LOW`, `10.87s`).
+  - `spring-petclinic`: **`PASS`, `0` findings across `123` files (`7.64s`).**
+  - `single-file (extras.js)`: **`PASS`, `0` findings, `30ms`** *(note: `--file` skips cross-file taint; runs rules + secrets + inline ignores)*.
+  - `DVWA`: `SKIP` (`..\test_dvwa` absent locally during `task-1044`).
+- **Remaining for full `v4.1`:** generate `data/offline_osv.json`; download `models/qwen_v3_2_java_onnx/` + `tree-sitter-java` method parsing; expand `deps.py` manifests + version ranges; web app `codeshield.scanner` + Qwen vs CodeBERT/GraphCodeBERT comparison UI; standalone wheel decoupling; extra repo tests (`DVWA` re-clone, `WebGoat`/`wrongsecrets`, `Juice Shop`, `fastapi`, `axios`, C CVE tag). *(No GitHub Release published yet — releases happen only at full major version completion.)*

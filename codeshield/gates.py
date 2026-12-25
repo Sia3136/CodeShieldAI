@@ -10,6 +10,7 @@ File Gate, Binary Screening & Safe Archive Inspector (CodeShield v2.6)
 
 import shutil
 import subprocess
+import tarfile
 import zipfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -191,5 +192,85 @@ def inspect_zip_safe(data_or_path: Any, source_name: str = "<archive>", depth: i
                     "action": "WARN",
                 })
     except zipfile.BadZipFile:
+        pass
+    return findings
+
+
+def inspect_tar_safe(data_or_path: Any, source_name: str = "<archive>") -> List[Dict[str, Any]]:
+    """
+    Validate a TAR/TGZ/GZ archive without extracting to disk:
+      - blocks path traversal (`..`, leading `/`, or drive letters)
+      - blocks symlink and hardlink entries
+      - enforces entry count and total uncompressed size limits.
+    """
+    findings: List[Dict[str, Any]] = []
+    try:
+        open_kwargs = {"fileobj": data_or_path, "mode": "r:*"} if hasattr(data_or_path, "read") else {"name": str(data_or_path), "mode": "r:*"}
+        with tarfile.open(**open_kwargs) as tf:
+            members = tf.getmembers()
+            if len(members) > MAX_ARCHIVE_ENTRIES:
+                findings.append({
+                    "rule_id": "CS-ARCH-COUNT",
+                    "cwe_id": "CWE-409",
+                    "title": "Archive entry count exceeds limit",
+                    "severity": "HIGH",
+                    "file": source_name,
+                    "line": 1,
+                    "snippet": f"entries={len(members)} > max={MAX_ARCHIVE_ENTRIES}",
+                    "message": "Too many entries in archive (potential tar bomb).",
+                    "fix": "Remove large/untrusted archives from Git.",
+                    "source": "archive-gate",
+                    "action": "WARN",
+                })
+                return findings
+
+            total_size = 0
+            for m in members:
+                name = m.name.replace("\\", "/")
+                total_size += max(0, int(m.size or 0))
+                if name.startswith("/") or ".." in name.split("/") or (len(name) > 1 and name[1] == ":"):
+                    findings.append({
+                        "rule_id": "CS-ARCH-TRAV",
+                        "cwe_id": "CWE-22",
+                        "title": "Tar-Slip path traversal in archive",
+                        "severity": "CRITICAL",
+                        "file": source_name,
+                        "line": 1,
+                        "snippet": name[:120],
+                        "message": f"Unsafe archive entry path `{name}` escapes extraction root.",
+                        "fix": "Remove or rebuild archive with safe relative paths.",
+                        "source": "archive-gate",
+                        "action": "BLOCK",
+                    })
+                if m.issym() or m.islnk():
+                    findings.append({
+                        "rule_id": "CS-ARCH-SYMLINK",
+                        "cwe_id": "CWE-59",
+                        "title": "Symlink/hardlink entry inside tar archive",
+                        "severity": "CRITICAL",
+                        "file": source_name,
+                        "line": 1,
+                        "snippet": f"{name[:80]} -> {m.linkname[:40]}",
+                        "message": "Archive contains a symlink/hardlink which can escape the target directory.",
+                        "fix": "Strip links before packaging archives.",
+                        "source": "archive-gate",
+                        "action": "BLOCK",
+                    })
+
+            if total_size > MAX_ARCHIVE_UNCOMPRESSED:
+                findings.append({
+                    "rule_id": "CS-ARCH-SIZE",
+                    "cwe_id": "CWE-409",
+                    "title": "Archive uncompressed size exceeds limit",
+                    "severity": "HIGH",
+                    "file": source_name,
+                    "line": 1,
+                    "snippet": f"uncompressed={total_size // (1024*1024)}MB > max={MAX_ARCHIVE_UNCOMPRESSED // (1024*1024)}MB",
+                    "message": "Archive exceeds uncompressed safety threshold.",
+                    "fix": "Keep large binary assets out of Git (use LFS or artifact storage).",
+                    "source": "archive-gate",
+                    "action": "WARN",
+                })
+    except (tarfile.TarError, OSError):
         pass
     return findings

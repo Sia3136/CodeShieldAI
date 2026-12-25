@@ -34,3 +34,6 @@ jobs:
 
       - name: Run v3.3 JS/TS cross-file taint suite
         run: python codeshield/tests/test_v3_3_taint_js.py
+
+      - name: Run v4.1 regression suite
+        run: python codeshield/tests/test_v4_1_regressions.py

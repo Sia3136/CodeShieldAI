@@ -221,11 +221,11 @@ The commit hook must read the **staged** content, not just the file on disk. Run
 
 ---
 
-## CodeShield v4.1 (Next — Planned)
-See the full actionable breakdown in [docs/v4-plan.md](docs/v4-plan.md) targeting every verified finding in [docs/LIMITATIONS.md](docs/LIMITATIONS.md):
-- **`4.1.1` Bugs & schema:** unify offline OSV schema (`deps.py` ↔ `update_offline_osv.py`), fix `merge_and_export_onnx.py` metadata, add `.tar`/`.tgz`/`.gz` archive gate, inline ignore comments.
-- **`4.1.2` Real-repo FP tuning:** `express` (string-literal `eval`, `.ejs` includes, `--skip-tests`/`--skip-examples`), `vulnerable-node` (`DOMParser` `text/html`), `DVWA` (static PHP DDL), `cJSON` (literal-source `strcpy` → `WARN`), `flask` (CLI `os.environ.get`).
-- **`4.1.3` Java & deps:** local `models/qwen_v3_2_java_onnx/` + `tree-sitter-java` method parsing + `pom.xml`/`go.mod`/`Cargo.toml`/`pyproject.toml` + version ranges.
-- **`4.1.4` Automation, Smart ML & Packaging:** non-blocking `pre-commit` (`<1s`) + VS Code on-save (`--file`) + CI PR diff + opt-in `pre-push` ML + 2-stage `--smart-ml` funnel + web app parity/model comparison + standalone wheel.
-- **`4.1.5` Future ML:** diverse 500+ repo imbalanced Python/JS datasets + C/C++ short-function/comment-stripped retrain, gated by OOD `ROC-AUC >= 0.75`.
-- **`4.1.6` Expanded Testing:** `WebGoat`/`wrongsecrets`, `Juice Shop`, older C CVE tag, `fastapi`, `axios`, `petclinic` w/ Java ONNX, live OSV, `.tar.gz`, inline ignore, CI regressions.
+## CodeShield v4.1 (In Progress — Core Stack Verified)
+See the full actionable breakdown in [docs/v4-plan.md](docs/v4-plan.md) and benchmark results in [reports/v4_1_real_repo_eval.md](reports/v4_1_real_repo_eval.md):
+- **`4.1.1` Bugs & schema (code DONE; OSV snapshot pending):** unified offline OSV schema (`deps.py` ↔ `update_offline_osv.py`), fixed `merge_and_export_onnx.py` metadata (`--language`/`--thresholds-json`), added `.tar`/`.tgz`/`.gz` archive gate (`inspect_tar_safe()`), inline `# codeshield: ignore` / `// codeshield: ignore` comments. *(Pending: generate real `data/offline_osv.json`.)*
+- **`4.1.2` Real-repo FP tuning (DONE, verified in `task-1044`):** `express` (`60→50` all, `0 PASS` w/ `--skip-tests --skip-examples`), `vulnerable-node` (`24→23`), `DVWA` (PHP static DDL precedence fix in unit tests; re-clone pending), `cJSON` (`26` literal-source `strcpy` → `MEDIUM`/`WARN`), `flask` (CLI `os.environ` → `LOW`), `spring-petclinic` (`0 PASS`).
+- **`4.1.3` Java & deps (Pending):** local `models/qwen_v3_2_java_onnx/` + `tree-sitter-java` method parsing + `pom.xml`/`build.gradle`/`go.mod`/`Cargo.toml`/`pyproject.toml`/`Gemfile`/`composer.json` + version ranges.
+- **`4.1.4` Automation, Smart ML & Packaging (Automation + VS Code DONE; Web & Wheel pending):** non-blocking `pre-commit` default + opt-in `--with-push-ml`, local `vscode-extension/` (`--file`, `30ms` latency; single-file skips cross-file taint), 2-stage `--smart-ml` funnel. *(Pending: web app parity + Qwen vs CodeBERT/GraphCodeBERT comparison UI, standalone wheel + `download-models`/`update-db`.)*
+- **`4.1.5` Future ML (Separate GPU Session):** diverse 500+ repo imbalanced Python/JS datasets + C/C++ short-function/comment-stripped retrain, gated by OOD `ROC-AUC >= 0.75`.
+- **`4.1.6` Expanded Testing (Regressions CI DONE; extra repos pending):** `test_v4_1_regressions.py` live in CI (5/5 suites PASS). *(Pending: `DVWA` re-clone, `WebGoat`/`wrongsecrets`, `Juice Shop`, older C CVE tag, `fastapi`, `axios`, `petclinic` w/ Java ONNX, live OSV.)*

@@ -81,7 +81,7 @@ def test_staged_git_blob_not_disk_and_init():
         subprocess.run(["git", "config", "user.email", "test@local"], cwd=str(repo), check=True)
         subprocess.run(["git", "config", "user.name", "Test"], cwd=str(repo), check=True)
 
-        assert cmd_init(repo) == 0
+        assert cmd_init(repo, with_push_ml=True) == 0
         assert (repo / ".git" / "hooks" / "pre-commit").exists()
         assert (repo / ".git" / "hooks" / "pre-push").exists()
 

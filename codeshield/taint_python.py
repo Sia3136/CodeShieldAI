@@ -214,18 +214,20 @@ def analyze_python_files(files: Dict[str, str]) -> Dict[str, Any]:
                                 if fkey not in seen_findings:
                                     seen_findings.add(fkey)
                                     flow_origin = origin.get(hit_src, hit_src)
+                                    # CLI env-var opens are typically lower risk than web-request path traversal
+                                    eff_sev = "LOW" if (cwe == "CWE-22" and "os.environ" in flow_origin) else sev
                                     findings.append({
                                         "rule_id": f"TAINT-{cwe}",
                                         "cwe_id": cwe,
                                         "title": f"{title} (cross-file taint)",
-                                        "severity": sev,
+                                        "severity": eff_sev,
                                         "file": fi.file_path,
                                         "line": int(stmt.lineno),
                                         "snippet": f"{cname}(...) <- {flow_origin}",
                                         "message": f"Untrusted data from `{flow_origin}` flows into `{cname}` in `{fi.name}()`.",
                                         "fix": "Validate/sanitize input at the boundary or use parameterized/safe APIs.",
                                         "source": "python-taint",
-                                        "action": "BLOCK" if sev == "CRITICAL" else "WARN",
+                                        "action": "BLOCK" if eff_sev == "CRITICAL" else "WARN",
                                     })
                                 break
                     # Propagate taint across call graph

@@ -111,8 +111,15 @@ def scan_dependencies(
                 "action": "BLOCK",
             })
 
-        # Offline OSV lookup: {"PyPI:requests": [{"id": "GHSA-...", "summary": "..."}]}
-        osv_hits = osv_db.get(f"{eco}:{name}", [])
+        # Offline OSV lookup: supports both new nested schema
+        # {"ecosystems": {"pypi": {"requests": [...]}}} and legacy {"PyPI:requests": [...]}
+        osv_hits = []
+        if isinstance(osv_db.get("ecosystems"), dict):
+            eco_map = osv_db["ecosystems"].get(eco.lower(), {})
+            if isinstance(eco_map, dict):
+                osv_hits = eco_map.get(name, [])
+        if not osv_hits:
+            osv_hits = osv_db.get(f"{eco}:{name}", [])
         for adv in osv_hits[:3]:
             findings.append({
                 "rule_id": adv.get("id", "CS-DEP-OSV"),
