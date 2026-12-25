@@ -16,7 +16,10 @@ from typing import Any, Dict, List, Optional, Sequence
 
 import numpy as np
 
-from parser_treesitter import build_line_starts, char_span_to_lines
+try:
+    from .parser_treesitter import build_line_starts, char_span_to_lines
+except ImportError:
+    from parser_treesitter import build_line_starts, char_span_to_lines
 
 WINDOW_PRESETS: Dict[str, Dict[str, int]] = {
     "codebert": {"window_size": 512, "overlap": 128},
