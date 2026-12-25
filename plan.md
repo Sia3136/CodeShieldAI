@@ -218,3 +218,13 @@ The commit hook must read the **staged** content, not just the file on disk. Run
 - Fill `.env.example` and add a root `LICENSE`. *(Done: `CHANGELOG.md` added for `v1.0.0`, `v2.8.0`, and `v3.1.0`.)*
 - Add optional **VS Code extension / LSP wrapper** calling `codeshield scan` locally for inline editor diagnostics.
 - Benchmark optional **INT4 (`MatMulNBits` 4-bit)** quantization vs INT8 (target `<3s/fn` CPU, keeping only if `Spearman r >= 0.95`).
+
+---
+
+## CodeShield v4.1 (Next — Planned)
+See the full actionable breakdown in [docs/v4-plan.md](docs/v4-plan.md) targeting every verified finding in [docs/LIMITATIONS.md](docs/LIMITATIONS.md):
+- **`4.1.1` Bugs & schema:** unify offline OSV schema (`deps.py` ↔ `update_offline_osv.py`), fix `merge_and_export_onnx.py` metadata, add `.tar`/`.tgz`/`.gz` archive gate, inline ignore comments.
+- **`4.1.2` Real-repo FP tuning:** `express` (string-literal `eval`, `.ejs` includes, `--skip-tests`/`--skip-examples`), `vulnerable-node` (`DOMParser` `text/html`), `DVWA` (static PHP DDL), `cJSON` (literal-source `strcpy` → `WARN`), `flask` (CLI `os.environ.get`).
+- **`4.1.3` Java & deps:** local `models/qwen_v3_2_java_onnx/` + `tree-sitter-java` method parsing + `pom.xml`/`go.mod`/`Cargo.toml`/`pyproject.toml` + version ranges.
+- **`4.1.4` Packaging & DX:** standalone wheel (no `sys.path` coupling), `download-models`/`update-db`, `test_v4_1_regressions.py`.
+- **`4.1.5` Future ML:** diverse 500+ repo imbalanced Python/JS datasets + C/C++ short-function/comment-stripped retrain, gated by OOD `ROC-AUC >= 0.75`.
