@@ -409,4 +409,10 @@ Running log of what was built, measured, and discovered in each version.
   - `madler/zlib v1.2.11`: **`649 → 96` findings (`-85.2%`)**, **`CWE-22: 555 → 2` (`-99.6%`)**, **`14.92s → 3.09s` (`4.8×` faster)**; kept `59` `CWE-120`, `20` `CWE-190`, `7` `CWE-415`, `6` `CWE-416`, `1` `CWE-134`, `1` `CWE-787`.
 - **2-stage `--smart-ml` skip rates measured:** `cJSON` **`91.6%`**, `zlib v1.2.11` **`64.8%`**, `spring-petclinic` **`94.6%`**, `OWASP/wrongsecrets` **`85.0%`** skipped!
 - **All 5 offline test suites PASS** (including `test_bundled_wheel_sync`).
-- **Remaining external item:** download exported `models/qwen_v3_2_java_onnx/` (`~2.3 GB` `MatMulNBits`) from Kaggle.
+- **Live Java `MatMulNBits` INT8 ONNX verified offline (`models/qwen_v3_2_java_onnx/`, `2,412.3 MB`):**
+  - Fixed `merge_and_export_onnx.py` (`fecb24b`) so `--skip-fp32-after-quant` keeps `model_int8_wo.onnx.data`, and fixed relative import in `windowing.py` (`21b789d`).
+  - Added CPU-only export notebook `notebooks/v3_2_export_java_onnx_cpu.ipynb` (`226461c`).
+  - Live CPU inference (`T=1.1616`, `warn=0.505`, `strict=0.75`, load `59.26s`):
+    - `safe_java` (`getPetName`): **`0.0597` (`PASS`)** in **`1.23s`**
+    - `vuln_java` (`findUser` SQLi): **`0.8558` (`WARN`, above strict `0.75`)** in **`1.99s`**
+  - Both production ONNX models (`c_cpp` & `java`) now verified `[OK]` locally.
