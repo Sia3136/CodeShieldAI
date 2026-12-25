@@ -26,7 +26,17 @@ sys.path.insert(0, str(REPO_ROOT))
 sys.path.insert(0, str(REPO_ROOT / "backend"))
 
 from codeshield.cli import cmd_init
-from codeshield.deps import scan_dependencies
+from codeshield.deps import (
+    parse_build_gradle,
+    parse_cargo_toml,
+    parse_composer_json,
+    parse_gemfile,
+    parse_go_mod,
+    parse_pom_xml,
+    parse_pyproject_toml,
+    scan_dependencies,
+    version_matches_advisory,
+)
 from codeshield.gates import inspect_tar_safe
 from codeshield.scanner import run_scan
 from codeshield.taint_python import analyze_python_files
@@ -123,10 +133,41 @@ def test_non_blocking_init():
     print("[PASS] Non-blocking `codeshield init` (pre-commit default, pre-push ML opt-in)")
 
 
+def test_deps_manifests_and_version_ranges():
+    adv = {"id": "OSV-TEST-1", "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "1.0.0"}, {"fixed": "2.3.1"}]}]}
+    assert version_matches_advisory("1.5.0", adv) is True
+    assert version_matches_advisory("2.3.1", adv) is False
+    assert version_matches_advisory("0.9.0", adv) is False
+    assert parse_pom_xml('<project><dependencies><dependency><groupId>org.apache.logging.log4j</groupId><artifactId>log4j-core</artifactId><version>2.14.1</version></dependency></dependencies></project>')[0]["name"] == "org.apache.logging.log4j:log4j-core"
+    assert parse_build_gradle("implementation 'org.springframework:spring-core:5.3.0'")[0]["name"] == "org.springframework:spring-core"
+    assert parse_go_mod("module example.com/app\nrequire (\n\tgithub.com/gin-gonic/gin v1.9.0\n)")[0]["name"] == "github.com/gin-gonic/gin"
+    assert parse_cargo_toml('[dependencies]\ntokio = { version = "1.20" }')[0]["name"] == "tokio"
+    assert parse_pyproject_toml('[project]\ndependencies = [\n  "requests>=2.28.0",\n]')[0]["name"] == "requests"
+    assert parse_gemfile('gem "rails", "6.1.0"')[0]["name"] == "rails"
+    assert parse_composer_json('{"require": {"php": "^8.1", "symfony/http-foundation": "5.4.0"}}')[0]["name"] == "symfony/http-foundation"
+    print("[PASS] Multi-ecosystem manifests & OSV version-range matching")
+
+
+def test_java_ast_parser():
+    sys.path.insert(0, str(REPO_ROOT / "ml"))
+    from parser_treesitter import parse_functions_from_code
+    try:
+        import tree_sitter_java  # noqa: F401
+    except ImportError:
+        print("[SKIP] tree-sitter-java not installed in this environment")
+        return
+    src = "public class A {\n  public A() {}\n  public void run(String x) { System.out.println(x); }\n}\n"
+    fns = parse_functions_from_code(src, "A.java", language="java")
+    assert [(f.func_name, f.start_line, f.parsed_by_ast) for f in fns] == [("A", 2, True), ("run", 3, True)], fns
+    print("[PASS] Java AST constructor & method parsing with exact lines")
+
+
 if __name__ == "__main__":
     test_nested_osv_schema()
     test_tar_archive_gate()
     test_inline_ignore_and_skip_flags()
     test_real_repo_fp_fixes()
     test_non_blocking_init()
+    test_deps_manifests_and_version_ranges()
+    test_java_ast_parser()
     print("\nALL v4.1 REGRESSION TESTS PASSED!")

@@ -21,7 +21,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install minimal dependencies
-        run: pip install numpy tree-sitter tree-sitter-c tree-sitter-cpp
+        run: pip install numpy tree-sitter tree-sitter-c tree-sitter-cpp tree-sitter-java
 
       - name: Run v2.6 offline suite
         run: python codeshield/tests/test_v2_6_offline.py

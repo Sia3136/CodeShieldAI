@@ -1,17 +1,21 @@
 """
-Offline Dependency & Invented-Package Checker (CodeShield v2.6)
+Offline Dependency & Invented-Package Checker (CodeShield v4.1)
 ===============================================================
-- Parses `requirements.txt` and `package.json`.
+- Parses `requirements*.txt`, `pyproject.toml`, `package.json`, `pom.xml`,
+  `build.gradle` / `build.gradle.kts`, `go.mod`, `Cargo.toml`, `Gemfile`,
+  and `composer.json`.
 - Checks against built-in known malicious packages.
-- Optionally checks an offline OSV JSON dump (`data/offline_osv.json`) if present.
+- Checks an offline OSV JSON dump (`data/offline_osv.json`) with basic
+  version-range matching against OSV `affected[].ranges` / `versions`.
 - Flags suspicious unverified packages when an offline package-name list
   (`data/offline_packages.json`) is supplied (catches AI-invented / typosquat packages).
 """
 
 import json
 import re
+import xml.etree.ElementTree as ET
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 KNOWN_MALICIOUS = {
     "event-stream": "Compromised npm package (crypto wallet backdoor).",
@@ -23,18 +27,139 @@ KNOWN_MALICIOUS = {
 }
 
 
+def _clean_version(raw: str) -> str:
+    """Strip common range/pin prefixes (`^`, `~`, `==`, `>=`, `v`) to extract a comparable base version."""
+    s = (raw or "").strip()
+    if not s or s.startswith("$") or s in {"*", "latest"}:
+        return ""
+    # Take the first clause of comma/space-separated constraints only for exact/lower bound display
+    m = re.search(r"(\d+(?:\.\d+){0,3}(?:[-+][A-Za-z0-9._]+)?)", s)
+    return m.group(1) if m else ""
+
+
+def _version_tuple(ver: str) -> Optional[Tuple[int, ...]]:
+    """Convert dotted numeric prefix of a version string to an int tuple for conservative comparison."""
+    cleaned = _clean_version(ver)
+    if not cleaned:
+        return None
+    core = re.split(r"[-+]", cleaned, maxsplit=1)[0]
+    parts = [p for p in core.split(".") if p.isdigit()]
+    if not parts:
+        return None
+    return tuple(int(p) for p in parts[:4])
+
+
+def _cmp_versions(a: Tuple[int, ...], b: Tuple[int, ...]) -> int:
+    maxlen = max(len(a), len(b))
+    pa = a + (0,) * (maxlen - len(a))
+    pb = b + (0,) * (maxlen - len(b))
+    return (pa > pb) - (pa < pb)
+
+
+def version_matches_advisory(declared_version: str, adv: Dict[str, Any]) -> bool:
+    """
+    Return True if `declared_version` is affected by `adv`.
+    - If `declared_version` is empty/unparseable or the advisory has no `ranges`/`versions`
+      metadata (legacy entries), return True (conservative match by name).
+    - Otherwise evaluate OSV `versions[]` and `ranges[].events` (`introduced` / `fixed` / `last_affected`).
+    """
+    if not declared_version:
+        return True
+    # Only enforce strict upper/lower bounds when the declaration pins a concrete version
+    # (skip ambiguous wildcards like `>=1.0`, `^`, `*` unless exact/single bound)
+    raw = declared_version.strip()
+    if any(ch in raw for ch in ("*", "x", "X", "||", ",")):
+        # If there's a comma like `>=1.0,<2.0`, don't falsely silence an advisory without full solver
+        return True
+    dv = _version_tuple(raw)
+    if dv is None:
+        return True
+
+    adv_versions = adv.get("versions") or []
+    adv_ranges = adv.get("ranges") or []
+    if not adv_versions and not adv_ranges:
+        return True
+
+    if adv_versions:
+        cleaned_declared = _clean_version(raw)
+        if any(_clean_version(str(v)) == cleaned_declared for v in adv_versions):
+            return True
+
+    for rng in adv_ranges:
+        events = rng.get("events") or []
+        if not events:
+            continue
+        introduced: Optional[Tuple[int, ...]] = None
+        for ev in events:
+            if "introduced" in ev:
+                val = str(ev["introduced"])
+                introduced = (0,) if val == "0" else _version_tuple(val)
+            elif "fixed" in ev and introduced is not None:
+                fixed = _version_tuple(str(ev["fixed"]))
+                if fixed is not None and _cmp_versions(dv, introduced) >= 0 and _cmp_versions(dv, fixed) < 0:
+                    return True
+                introduced = None
+            elif "last_affected" in ev and introduced is not None:
+                last = _version_tuple(str(ev["last_affected"]))
+                if last is not None and _cmp_versions(dv, introduced) >= 0 and _cmp_versions(dv, last) <= 0:
+                    return True
+                introduced = None
+        if introduced is not None and _cmp_versions(dv, introduced) >= 0:
+            return True
+
+    return False
+
+
 def parse_requirements(code: str) -> List[Dict[str, Any]]:
     deps = []
     for lineno, line in enumerate(code.splitlines(), start=1):
         s = line.strip()
         if not s or s.startswith("#") or s.startswith("-"):
             continue
-        m = re.match(r"^([A-Za-z0-9_.\-]+)\s*(?:([=<>!~]+)\s*([A-Za-z0-9_.\-*]+))?", s)
+        m = re.match(r"^([A-Za-z0-9_.\-]+)(?:\[[^\]]+\])?\s*(?:([=<>!~]+)\s*([A-Za-z0-9_.\-*,<>=!~ ]+))?", s)
         if m:
             deps.append({
                 "ecosystem": "PyPI",
                 "name": m.group(1).lower(),
-                "version": m.group(3) or "",
+                "version": (m.group(3) or "").split(";")[0].strip(),
+                "line": lineno,
+                "raw": s,
+            })
+    return deps
+
+
+def parse_pyproject_toml(code: str) -> List[Dict[str, Any]]:
+    deps = []
+    in_list = False
+    for lineno, line in enumerate(code.splitlines(), start=1):
+        s = line.strip()
+        if not s or s.startswith("#"):
+            continue
+        if re.match(r"^dependencies\s*=\s*\[", s):
+            in_list = "]" not in s
+        elif in_list:
+            if s.startswith("]"):
+                in_list = False
+                continue
+        else:
+            # Also match Poetry-style `requests = "^2.31.0"` under [tool.poetry.dependencies]
+            m_kv = re.match(r"""^([A-Za-z0-9_.\-]+)\s*=\s*["']([^"']+)["']""", s)
+            if m_kv and m_kv.group(1).lower() not in {"python", "name", "version", "requires-python", "license", "description", "build-backend"}:
+                if any(op in m_kv.group(2) for op in ("^", "~", ">", "<", "=")):
+                    deps.append({
+                        "ecosystem": "PyPI",
+                        "name": m_kv.group(1).lower(),
+                        "version": m_kv.group(2),
+                        "line": lineno,
+                        "raw": s,
+                    })
+            continue
+        for item in re.findall(r"""["']([A-Za-z0-9_.\-]+)(?:\[[^\]]+\])?\s*([=<>!~^][^"']*)?["']""", s):
+            name, ver = item[0], item[1].split(";")[0].strip()
+            deps.append({
+                "ecosystem": "PyPI",
+                "name": name.lower(),
+                "version": ver,
                 "line": lineno,
                 "raw": s,
             })
@@ -61,10 +186,166 @@ def parse_package_json(code: str) -> List[Dict[str, Any]]:
     return deps
 
 
+def parse_pom_xml(code: str) -> List[Dict[str, Any]]:
+    deps = []
+    try:
+        root = ET.fromstring(code)
+    except ET.ParseError:
+        return deps
+    for elem in root.iter():
+        if elem.tag.rsplit("}", 1)[-1] != "dependency":
+            continue
+        gid = aid = ver = ""
+        for ch in elem:
+            tag = ch.tag.rsplit("}", 1)[-1]
+            text = (ch.text or "").strip()
+            if tag == "groupId":
+                gid = text
+            elif tag == "artifactId":
+                aid = text
+            elif tag == "version":
+                ver = text
+        if gid and aid:
+            name = f"{gid}:{aid}".lower()
+            deps.append({
+                "ecosystem": "Maven",
+                "name": name,
+                "version": ver,
+                "line": 1,
+                "raw": f"{gid}:{aid}:{ver or '*'}",
+            })
+    return deps
+
+
+def parse_build_gradle(code: str) -> List[Dict[str, Any]]:
+    deps = []
+    pat = re.compile(
+        r"""(?:implementation|api|compileOnly|runtimeOnly|testImplementation|classpath)\s*\(?\s*["']([A-Za-z0-9_.\-]+):([A-Za-z0-9_.\-]+)(?::([^"'\s)]+))?["']"""
+    )
+    for lineno, line in enumerate(code.splitlines(), start=1):
+        m = pat.search(line)
+        if m:
+            gid, aid, ver = m.group(1), m.group(2), m.group(3) or ""
+            deps.append({
+                "ecosystem": "Maven",
+                "name": f"{gid}:{aid}".lower(),
+                "version": ver,
+                "line": lineno,
+                "raw": line.strip(),
+            })
+    return deps
+
+
+def parse_go_mod(code: str) -> List[Dict[str, Any]]:
+    deps = []
+    in_req = False
+    for lineno, line in enumerate(code.splitlines(), start=1):
+        s = line.split("//", 1)[0].strip()
+        if not s:
+            continue
+        if s.startswith("require ("):
+            in_req = True
+            continue
+        if in_req and s == ")":
+            in_req = False
+            continue
+        if s.startswith("require "):
+            body = s[len("require "):].strip()
+        elif in_req:
+            body = s
+        else:
+            continue
+        parts = body.split()
+        if len(parts) >= 2:
+            deps.append({
+                "ecosystem": "Go",
+                "name": parts[0].lower(),
+                "version": parts[1],
+                "line": lineno,
+                "raw": s,
+            })
+    return deps
+
+
+def parse_cargo_toml(code: str) -> List[Dict[str, Any]]:
+    deps = []
+    in_deps = False
+    for lineno, line in enumerate(code.splitlines(), start=1):
+        s = line.split("#", 1)[0].strip()
+        if not s:
+            continue
+        if s.startswith("["):
+            sec = s.strip("[] ").lower()
+            in_deps = sec in {"dependencies", "dev-dependencies", "build-dependencies"} or sec.endswith(".dependencies")
+            continue
+        if not in_deps or "=" not in s:
+            continue
+        m_simple = re.match(r"""^([A-Za-z0-9_\-]+)\s*=\s*["']([^"']+)["']""", s)
+        m_table = re.match(r"""^([A-Za-z0-9_\-]+)\s*=\s*\{.*version\s*=\s*["']([^"']+)["']""", s)
+        m = m_simple or m_table
+        if m:
+            deps.append({
+                "ecosystem": "crates.io",
+                "name": m.group(1).lower(),
+                "version": m.group(2),
+                "line": lineno,
+                "raw": s,
+            })
+    return deps
+
+
+def parse_gemfile(code: str) -> List[Dict[str, Any]]:
+    deps = []
+    pat = re.compile(r"""^\s*gem\s+["']([^"']+)["'](?:\s*,\s*["']([^"']+)["'])?""")
+    for lineno, line in enumerate(code.splitlines(), start=1):
+        m = pat.match(line)
+        if m:
+            deps.append({
+                "ecosystem": "RubyGems",
+                "name": m.group(1).lower(),
+                "version": m.group(2) or "",
+                "line": lineno,
+                "raw": line.strip(),
+            })
+    return deps
+
+
+def parse_composer_json(code: str) -> List[Dict[str, Any]]:
+    deps = []
+    try:
+        data = json.loads(code)
+    except json.JSONDecodeError:
+        return deps
+    for section in ("require", "require-dev"):
+        block = data.get(section, {})
+        if isinstance(block, dict):
+            for name, ver in block.items():
+                if name.lower() == "php" or name.lower().startswith("ext-"):
+                    continue
+                deps.append({
+                    "ecosystem": "Packagist",
+                    "name": name.lower(),
+                    "version": str(ver),
+                    "line": 1,
+                    "raw": f'"{name}": "{ver}"',
+                })
+    return deps
+
+
+_JSON_CACHE: Dict[str, Tuple[float, Any]] = {}
+
+
 def _load_json_optional(path: Optional[Path]) -> Any:
     if path and path.exists():
         try:
-            return json.loads(path.read_text(encoding="utf-8"))
+            key = str(path.resolve())
+            mtime = path.stat().st_mtime
+            cached = _JSON_CACHE.get(key)
+            if cached and cached[0] == mtime:
+                return cached[1]
+            data = json.loads(path.read_text(encoding="utf-8"))
+            _JSON_CACHE[key] = (mtime, data)
+            return data
         except Exception:
             return None
     return None
@@ -79,8 +360,22 @@ def scan_dependencies(
     base = Path(file_path).name.lower()
     if base.startswith("requirements") and base.endswith(".txt"):
         deps = parse_requirements(code)
+    elif base == "pyproject.toml":
+        deps = parse_pyproject_toml(code)
     elif base == "package.json":
         deps = parse_package_json(code)
+    elif base == "pom.xml":
+        deps = parse_pom_xml(code)
+    elif base in {"build.gradle", "build.gradle.kts"}:
+        deps = parse_build_gradle(code)
+    elif base == "go.mod":
+        deps = parse_go_mod(code)
+    elif base == "cargo.toml":
+        deps = parse_cargo_toml(code)
+    elif base == "gemfile":
+        deps = parse_gemfile(code)
+    elif base == "composer.json":
+        deps = parse_composer_json(code)
     else:
         return []
 
@@ -111,7 +406,7 @@ def scan_dependencies(
                 "action": "BLOCK",
             })
 
-        # Offline OSV lookup: supports both new nested schema
+        # Offline OSV lookup: supports nested schema
         # {"ecosystems": {"pypi": {"requests": [...]}}} and legacy {"PyPI:requests": [...]}
         osv_hits = []
         if isinstance(osv_db.get("ecosystems"), dict):
@@ -120,7 +415,14 @@ def scan_dependencies(
                 osv_hits = eco_map.get(name, [])
         if not osv_hits:
             osv_hits = osv_db.get(f"{eco}:{name}", [])
-        for adv in osv_hits[:3]:
+
+        matched = 0
+        for adv in osv_hits:
+            if not version_matches_advisory(d["version"], adv):
+                continue
+            matched += 1
+            if matched > 3:
+                break
             findings.append({
                 "rule_id": adv.get("id", "CS-DEP-OSV"),
                 "cwe_id": "CWE-1104",

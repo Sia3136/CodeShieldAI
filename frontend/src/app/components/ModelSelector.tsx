@@ -21,10 +21,16 @@ export function ModelSelector({ value, onChange }: ModelSelectorProps) {
                     <SelectValue placeholder="Select Model" />
                 </SelectTrigger>
                 <SelectContent className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-lg border-slate-200 dark:border-slate-700 rounded-xl">
-                    <SelectItem value="GraphCodeBERT" className="text-green-600 dark:text-green-400">
-                        GraphCodeBERT (Recommended)
+                    <SelectItem value="CodeShield-Rules" className="text-cyan-600 dark:text-cyan-400">
+                        CodeShield Rules + Taint (Fast, 0 ML)
                     </SelectItem>
-                    <SelectItem value="CodeBERT">CodeBERT</SelectItem>
+                    <SelectItem value="Qwen2.5-Coder-1.5B" className="text-emerald-600 dark:text-emerald-400">
+                        Qwen2.5-Coder-1.5B INT8 (C/C++ &amp; Java)
+                    </SelectItem>
+                    <SelectItem value="GraphCodeBERT" className="text-green-600 dark:text-green-400">
+                        GraphCodeBERT (Legacy v1)
+                    </SelectItem>
+                    <SelectItem value="CodeBERT">CodeBERT (Legacy v1)</SelectItem>
                 </SelectContent>
             </Select>
         </div>

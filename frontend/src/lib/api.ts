@@ -49,6 +49,18 @@ export async function scanCode(code: string, model: string = 'GraphCodeBERT', fi
   }
 }
 
+export async function compareModels(
+  code: string,
+  filename: string = 'snippet',
+  models: string[] = ['CodeBERT', 'GraphCodeBERT', 'Qwen2.5-Coder-1.5B']
+): Promise<any> {
+  if (!code?.trim()) {
+    throw new Error('Please paste some code first');
+  }
+  const response = await api.post('/scan/compare', { code, filename, models });
+  return response.data;
+}
+
 // Helper for severity styles (from user requirement)
 export function getSeverityStyle(severity: string = 'Low'): string {
   const styles: Record<string, string> = {

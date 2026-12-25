@@ -45,9 +45,42 @@ All 5 suites exited `0` locally:
 - `codeshield/tests/test_v4_1_regressions.py` — PASS
 
 ## Remaining Open Items Before `v4.1` Is Complete
-- Generate and verify a real `data/offline_osv.json` snapshot via `scripts/update_offline_osv.py`.
-- Download exported `models/qwen_v3_2_java_onnx/` locally and add `tree-sitter-java` method parsing (`ml/parser_treesitter.py`).
-- Expand `codeshield/deps.py` (`pom.xml`, `build.gradle`, `go.mod`, `Cargo.toml`, `pyproject.toml`, `Gemfile`, `composer.json`) + version-range matching.
-- Wire `codeshield.scanner.run_scan` + Qwen vs CodeBERT/GraphCodeBERT comparison endpoint into `backend/app.py` (and `frontend/`).
+- Download exported `models/qwen_v3_2_java_onnx/` locally from Kaggle to verify live Java ONNX inference on `spring-petclinic` / `wrongsecrets`.
+- Run `npm install && npm run build` in `frontend/` to verify the TypeScript/Vite bundle locally before/after Vercel deploy.
+- Install/test full `backend/requirements.txt` against MongoDB & Hugging Face Space.
 - Decouple `codeshield/` from `backend/`/`ml/` `sys.path` imports for standalone wheel installs + `codeshield download-models` / `update-db`.
-- Expand repo tests: re-clone & re-scan `DVWA`, plus `OWASP/WebGoat` or `OWASP/wrongsecrets`, `OWASP Juice Shop`, `tiangolo/fastapi`, `axios/axios`, and an older C CVE tag.
+- Optional extra repo tests: `OWASP Juice Shop` and an older real-world C CVE tag (`zlib` / `libxml2`).
+
+---
+
+## Wave 2 (`b, c, a`): Java AST, Expanded Deps + Live OSV, Extra Real Repos & Web App Parity
+
+### Option B — `4.1.3` Java Method Parsing, Manifests & Live Offline OSV
+- **`tree-sitter-java` installed & wired:** updated `ml/parser_treesitter.py` (`method_declaration`, `constructor_declaration`) and `codeshield/scanner.py` (`4b` Java ML scores individual methods with exact line numbers instead of whole files). Verified `Demo` (`3-5`) and `runQuery` (`6-8`) with `parsed_by_ast=True`.
+- **Expanded `codeshield/deps.py`:** added parsers for `pyproject.toml`, `pom.xml`, `build.gradle`/`build.gradle.kts`, `go.mod`, `Cargo.toml`, `Gemfile`, and `composer.json` + OSV `affected[].ranges` / `versions` matching + mtime-keyed JSON cache (`_JSON_CACHE`).
+- **Updated `scripts/update_offline_osv.py`:** now persists `severity`, `ranges`, and `versions` (compact slices) per advisory.
+- **Live `data/offline_osv.json` generated (`6.79 MB`, gitignored):** `PyPI`: `2,510` links (`727` pkgs), `npm`: `2,504` links (`1,202` pkgs), `Maven`: `2,501` links (`1,022` pkgs).
+  - Verified live range check: `open-webui` (unpinned) → `3` hits (`GHSA-226f-f24g-524w`, fixed `0.9.6`); `open-webui==0.9.6` → `0` hits for that advisory.
+
+### Option C — `4.1.6` Expanded Real-World Repo Benchmark (`task-1177`)
+
+| Repository | Config | Decision | Files | Findings | Breakdown | Unscanned | Time | Key Findings |
+|---|---|---|---:|---:|---|---:|---:|---|
+| **`digininja/DVWA`** | `--all` | `BLOCK` | 240 | **`94 → 48` (`-49%`)** | `BLOCK=24, WARN=24` | 19 | **`3.78s`** | **`0` static DDL `CWE-89` FPs** (`4.5×` faster than `17.19s`) |
+| **`OWASP/wrongsecrets`** | `--all` | **`BLOCK`** | 2,308 | `143` | `BLOCK=42, WARN=101` | 96 | `44.09s` | `30` secrets (`CWE-798`), `97` rules, **`15` live `offline-osv`**, `1` `python-taint` |
+| **`fastapi/fastapi`** | `--skip-tests --skip-examples` | **`WARN`** | 2,035 | **`4`** | **`BLOCK=0`, `WARN=4`** | 557 *(60s cap)* | `60.26s` | `99.8%` clean (`2` `CWE-312`, `1` `offline-osv`, `1` `CWE-22`); timeout guard verified |
+| **`axios/axios`** | `--all` | `BLOCK` | 521 | `92` | `BLOCK=9, WARN=83` | 15 | `38.12s` | `9` secrets, `3` `js-taint`, `77` rules, `3` `offline-osv` |
+| **`axios/axios`** | `--skip-tests --skip-examples` | `BLOCK` | 292 | **`11` (`-88%`)** | `BLOCK=4, WARN=7` | 14 | `5.90s` | `4` `CWE-798`, `4` `CWE-22`, **`3` live `offline-osv`** |
+
+### Option A — Web App Unified Scanner & Model Comparison
+- **`backend/app.py`:**
+  - Fixed `POST /scan` to return `highlights` as a structured list (matching `VulnerabilityScanner.tsx`) + `ml_observations`, `decision`, `findings`, `suppressed_count`, `duration_s`, and added `CodeShield-Rules` + `Qwen2.5-Coder-1.5B` (`c_cpp`/`java` ONNX INT8) modes.
+  - Added `GET /models/benchmarks` (verified PrimeVul/MegaVul metrics + live ONNX availability + honest OOD Python/JS rejection note).
+  - Added `POST /scan/compare` returning identical schema across `CodeBERT`, `GraphCodeBERT`, and `Qwen2.5-Coder-1.5B` alongside unified rules/secrets output.
+  - Wired `POST /scan/repository` to `codeshield.scanner.run_scan("all", use_model=..., smart_ml=..., skip_tests=..., skip_examples=...)` returning both unified `findings`/`decision` and legacy `file_results`.
+- **`frontend/`:** updated `api.ts` (`compareModels`), `ModelSelector.tsx` (`CodeShield-Rules`, `Qwen2.5-Coder-1.5B`), `VulnerabilityScanner.tsx` ("Compare Models" button + side-by-side comparison table), and `ModelComparisonChart.tsx` (Java MegaVul & OOD note).
+- **Verification note:** `py_compile` + stubbed async smoke test of `/models/benchmarks`, `/scan`, and `/scan/compare` **PASS** (`pymongo` is not installed in local CLI env). `frontend/node_modules` is not installed locally so `vite build` was not run locally.
+
+### Updated CI / Regression Tests
+- Added `test_deps_manifests_and_version_ranges` and `test_java_ast_parser` to `codeshield/tests/test_v4_1_regressions.py` and added `tree-sitter-java` to `.github/workflows/codeshield-tests.yml`.
+- **All 5 offline test suites PASS** (`v2.6`, `v2.7`, `v3.1`, `v3.3`, `v4.1`).

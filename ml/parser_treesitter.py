@@ -1,7 +1,7 @@
 """
-Tree-sitter C/C++ Function Parser for CodeShield v2.2
-=====================================================
-Parses source files into function definitions with exact 1-based line numbers
+Tree-sitter C/C++/Java Function Parser for CodeShield
+=======================================================
+Parses source files into function/method definitions with exact 1-based line numbers
 so downstream sliding-window models can map every score back to real lines.
 
 Falls back cleanly to whole-snippet output if Tree-sitter isn't installed or
@@ -52,12 +52,15 @@ def char_span_to_lines(
 
 
 def _load_ts_parser(language: str):
-    """Load a tree-sitter Parser for C or C++ (supports tree-sitter >= 0.22)."""
+    """Load a tree-sitter Parser for C, C++, or Java (supports tree-sitter >= 0.22)."""
     try:
         from tree_sitter import Language, Parser
         if language == "cpp":
             import tree_sitter_cpp as tscpp
             lang = Language(tscpp.language())
+        elif language == "java":
+            import tree_sitter_java as tsjava
+            lang = Language(tsjava.language())
         else:
             import tree_sitter_c as tsc
             lang = Language(tsc.language())
@@ -70,6 +73,8 @@ def _detect_c_lang(file_path: str) -> str:
     ext = Path(file_path).suffix.lower()
     if ext in {".cpp", ".cc", ".cxx", ".hpp", ".hh", ".hxx"}:
         return "cpp"
+    if ext == ".java":
+        return "java"
     return "c"
 
 
@@ -131,14 +136,28 @@ def parse_functions_from_code(
     tree = parser.parse(source_bytes)
     functions: List[ParsedFunction] = []
 
+    target_node_types = (
+        {"method_declaration", "constructor_declaration"}
+        if lang == "java"
+        else {"function_definition"}
+    )
+
     stack = [tree.root_node]
     while stack:
         node = stack.pop()
-        if node.type == "function_definition":
+        if node.type in target_node_types:
             start_line = base_line + node.start_point[0]
             end_line = base_line + node.end_point[0]
             func_code = source_bytes[node.start_byte:node.end_byte].decode("utf-8", errors="replace")
-            func_name = _extract_func_name(node, source_bytes)
+            if lang == "java":
+                name_node = node.child_by_field_name("name")
+                func_name = (
+                    source_bytes[name_node.start_byte:name_node.end_byte].decode("utf-8", errors="ignore")
+                    if name_node is not None
+                    else "<anonymous>"
+                )
+            else:
+                func_name = _extract_func_name(node, source_bytes)
             functions.append(
                 ParsedFunction(
                     file_path=file_path,

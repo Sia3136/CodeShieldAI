@@ -21,27 +21,174 @@ from google_auth import generate_google_oauth_url, exchange_code_for_token as go
 from hybrid_detection import rule_based_scan, compute_weighted_risk, merge_findings
 from repo_scanner import RepositoryScanner, parse_github_url, RepositoryScannerError
 
+import sys
+import time
+from pathlib import Path
 import json
 from transformers import AutoTokenizer, AutoModelForSequenceClassification
 import numpy as np
 
+# Allow importing CodeShield offline scanner package alongside backend modules
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
 class CodeRequest(BaseModel):
     code: str
     model: str = "GraphCodeBERT"
+    filename: str = "snippet"
+
+class CompareRequest(BaseModel):
+    code: str
+    filename: str = "snippet"
+    models: List[str] = ["CodeBERT", "GraphCodeBERT", "Qwen2.5-Coder-1.5B"]
 
 class RepositoryScanRequest(BaseModel):
     repo_url: str
     branch: str = "main"
     file_patterns: Optional[List[str]] = None
-    model: str = "GraphCodeBERT"
+    model: str = "CodeShield-Rules"
     access_token: Optional[str] = None
+    use_model: bool = False
+    smart_ml: bool = True
+    skip_tests: bool = True
+    skip_examples: bool = True
 
-# ── Model Configuration ──
+# ── Model Configuration & Verified Benchmark Metadata ──
 MODEL_REGISTRY = {
     "GraphCodeBERT": "models/graphcodebert",
     "CodeBERT": "models/codebert"
 }
 DEFAULT_MODEL = "GraphCodeBERT"
+
+MODEL_BENCHMARKS = {
+    "CodeBERT": {
+        "dataset": "PrimeVul test (n=24,788 C/C++)",
+        "f1": 0.0849,
+        "pr_auc": 0.1163,
+        "fpr": 0.4713,
+        "context_tokens": 256,
+    },
+    "GraphCodeBERT": {
+        "dataset": "PrimeVul test (n=24,788 C/C++)",
+        "f1": 0.0931,
+        "pr_auc": 0.1141,
+        "fpr": 0.4174,
+        "context_tokens": 256,
+    },
+    "Qwen2.5-Coder-1.5B": {
+        "dataset": "PrimeVul test (C/C++) / MegaVul test (Java)",
+        "c_cpp": {"f1": 0.2461, "pr_auc": 0.1715, "roc_auc": 0.8662, "fpr": 0.0232, "context_tokens": 2048},
+        "java": {"f1": 0.4845, "pr_auc": 0.4908, "roc_auc": 0.9010, "fpr": 0.0458, "context_tokens": 2048},
+        "note": "Python & JS Qwen adapters were rejected on OOD Zenodo checks (ROC-AUC 0.44 / 0.58) and are NOT served.",
+    },
+    "CodeShield-Rules": {
+        "dataset": "12+ real-world repos (offline rules + secrets + taint + OSV deps)",
+        "fpr_note": "Deterministic rules, redacted secrets, Python/JS cross-file taint, offline OSV ranges; 0 ML latency.",
+    },
+}
+
+_QWEN_ONNX_PATHS = {
+    "c_cpp": _REPO_ROOT / "models" / "qwen_v2_5_onnx",
+    "java": _REPO_ROOT / "models" / "qwen_v3_2_java_onnx",
+}
+
+
+def _detect_qwen_lang(filename: str) -> Optional[str]:
+    ext = Path(filename or "snippet").suffix.lower()
+    if ext in {".c", ".cpp", ".cc", ".cxx", ".h", ".hpp"}:
+        return "c_cpp"
+    if ext == ".java":
+        return "java"
+    return None
+
+
+def _format_finding_as_highlight(f: Dict[str, Any]) -> Dict[str, Any]:
+    """Convert a unified codeshield.scanner finding into the frontend VulnerabilityHighlight shape."""
+    return {
+        "line": int(f.get("line", 1)),
+        "content": f.get("snippet", ""),
+        "severity": str(f.get("severity", "LOW")).upper(),
+        "type": f.get("title") or f.get("cwe_id") or "Security Finding",
+        "description": f.get("message", ""),
+        "recommendation": f.get("fix", "Review manually."),
+        "fix": f.get("fix", ""),
+        "cwe_id": f.get("cwe_id", ""),
+        "rule_id": f.get("rule_id", ""),
+        "source": f.get("source", "codeshield"),
+        "action": f.get("action", "WARN"),
+    }
+
+
+def _risk_score_from_findings(findings: List[Dict[str, Any]]) -> float:
+    """Compute a 0–100 summary risk score from unified codeshield findings."""
+    weights = {"CRITICAL": 35.0, "HIGH": 20.0, "MEDIUM": 10.0, "LOW": 4.0}
+    total = sum(weights.get(str(f.get("severity", "LOW")).upper(), 5.0) for f in findings)
+    return round(min(100.0, total), 1)
+
+
+def _run_codeshield_snippet(code: str, filename: str, use_model: bool = False) -> Dict[str, Any]:
+    """Run unified codeshield.scanner on a single in-memory snippet without persisting files."""
+    from codeshield.scanner import run_scan
+    safe_name = Path(filename or "snippet").name or "snippet"
+    return run_scan(
+        mode="file",
+        repo_root=_REPO_ROOT,
+        use_model=use_model,
+        targets_override=[(safe_name, code.encode("utf-8", errors="ignore"))],
+    )
+
+
+def _score_qwen_onnx(code: str, filename: str) -> Dict[str, Any]:
+    """Score a C/C++ or Java snippet with calibrated Qwen2.5-Coder-1.5B INT8 ONNX if installed."""
+    t0 = time.perf_counter()
+    lang = _detect_qwen_lang(filename) or "c_cpp"
+    model_dir = _QWEN_ONNX_PATHS.get(lang)
+    onnx_file = (model_dir / "model_int8_wo.onnx") if model_dir else None
+    if not onnx_file or not onnx_file.exists():
+        return {
+            "model": "Qwen2.5-Coder-1.5B",
+            "language": lang,
+            "available": False,
+            "error": f"ONNX model not found at {model_dir}. Python/JS adapters are excluded after OOD checks.",
+            "score": None,
+            "vulnerable": False,
+            "severity": "Low",
+            "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
+            "benchmark_ref": MODEL_BENCHMARKS["Qwen2.5-Coder-1.5B"].get(lang),
+        }
+    from codeshield.model_onnx import OfflineOnnxModel
+    runner = OfflineOnnxModel(model_dir, language=lang)
+    if not runner.ensure_loaded():
+        return {
+            "model": "Qwen2.5-Coder-1.5B",
+            "language": lang,
+            "available": False,
+            "error": runner.load_error or "Failed to load Qwen ONNX model.",
+            "score": None,
+            "vulnerable": False,
+            "severity": "Low",
+            "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
+            "benchmark_ref": MODEL_BENCHMARKS["Qwen2.5-Coder-1.5B"].get(lang),
+        }
+    pred = runner.score_function(code)
+    prob = float(pred["score"])
+    score_pct = round(prob * 100.0, 2)
+    is_vuln = prob >= runner.warn_threshold
+    return {
+        "model": "Qwen2.5-Coder-1.5B",
+        "language": lang,
+        "available": True,
+        "score": score_pct,
+        "calibrated_prob": round(prob, 4),
+        "temperature": runner.temperature,
+        "threshold": runner.warn_threshold,
+        "vulnerable": is_vuln,
+        "severity": "High" if prob >= runner.strict_threshold else ("Medium" if is_vuln else "Low"),
+        "decision": "WARN" if is_vuln else "PASS",
+        "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
+        "benchmark_ref": MODEL_BENCHMARKS["Qwen2.5-Coder-1.5B"].get(lang),
+    }
 
 class VulnerabilityScanner:
     def __init__(self, model_display_name: str):
@@ -384,62 +531,167 @@ def root():
     db_status = "Connected" if scans_collection is not None else "Not connected"
     return {"message": "CodeShield AI Backend", "db_status": db_status}
 
+@app.get("/models/benchmarks")
+def get_model_benchmarks():
+    """Return verified unbiased benchmark metrics and local ONNX availability."""
+    return {
+        "models": MODEL_BENCHMARKS,
+        "qwen_onnx_available": {
+            lang: (p / "model_int8_wo.onnx").exists()
+            for lang, p in _QWEN_ONNX_PATHS.items()
+        },
+    }
+
+
+@app.post("/scan/compare")
+async def compare_models(request: CompareRequest):
+    """
+    Compare CodeBERT, GraphCodeBERT, and calibrated Qwen2.5-Coder-1.5B INT8
+    on the same snippet alongside unified CodeShield rules/secrets output.
+    """
+    code = (request.code or "").strip()
+    if not code:
+        raise HTTPException(status_code=400, detail="Code snippet cannot be empty.")
+
+    cs_res = _run_codeshield_snippet(code, request.filename, use_model=False)
+    unified_findings = [_format_finding_as_highlight(f) for f in cs_res["findings"]]
+    comparisons: List[Dict[str, Any]] = []
+
+    for model_name in request.models:
+        if model_name == "Qwen2.5-Coder-1.5B":
+            comparisons.append(_score_qwen_onnx(code, request.filename))
+            continue
+        if model_name not in MODEL_REGISTRY:
+            comparisons.append({
+                "model": model_name,
+                "available": False,
+                "error": f"Unknown model: {model_name}",
+                "score": None,
+                "vulnerable": False,
+                "severity": "Low",
+                "latency_ms": 0.0,
+            })
+            continue
+        t0 = time.perf_counter()
+        try:
+            scanner = model_manager.get_scanner(model_name)
+            ml_res = scanner.scan(code)
+            comparisons.append({
+                "model": model_name,
+                "available": True,
+                "score": ml_res["score"],
+                "threshold": scanner.threshold,
+                "vulnerable": ml_res["vulnerable"],
+                "severity": ml_res["risk_level"],
+                "decision": "WARN" if ml_res["vulnerable"] else "PASS",
+                "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
+                "benchmark_ref": MODEL_BENCHMARKS.get(model_name),
+            })
+        except Exception as e:
+            comparisons.append({
+                "model": model_name,
+                "available": False,
+                "error": str(e),
+                "score": None,
+                "vulnerable": False,
+                "severity": "Low",
+                "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
+                "benchmark_ref": MODEL_BENCHMARKS.get(model_name),
+            })
+
+    return {
+        "filename": request.filename,
+        "decision": cs_res["decision"],
+        "rules_findings": unified_findings,
+        "rules_risk_score": _risk_score_from_findings(cs_res["findings"]),
+        "suppressed_count": cs_res["suppressed_count"],
+        "duration_s": cs_res["duration_s"],
+        "comparisons": comparisons,
+    }
+
+
 @app.post("/scan")
 async def scan_code(request: CodeRequest, token: str = None):
-    code = request.code
-    selected_model = request.model # "GraphCodeBERT", "CodeBERT"
+    code = (request.code or "").strip()
+    selected_model = request.model or DEFAULT_MODEL
+    filename = request.filename or "snippet"
 
     # Resolve user email from token (if provided)
     user_email = None
     if token:
         try:
             user_email = verify_token(token)
-        except:
-            pass # Continue as anonymous
+        except Exception:
+            pass  # Continue as anonymous
 
-    code = code.strip()
     if not code:
-        return {"vulnerable": False, "score": 0.0, "message": "Empty code"}
+        return {"vulnerable": False, "score": 0.0, "severity": "Low", "highlights": [], "ml_observations": [], "message": "Empty code"}
 
-    print(f"[DEBUG] Request Model: {selected_model} | Code len: {len(code)}")
+    print(f"[DEBUG] Request Model: {selected_model} | File: {filename} | Code len: {len(code)}")
 
     try:
-        # 1. Get appropriate scanner
-        scanner = model_manager.get_scanner(selected_model)
-        
-        # 2. Perform ML Scan
-        ml_result = scanner.scan(code)
-        ml_score = ml_result["score"]
-        
-        # 3. Perform Rule-based Scan (Heuristics)
-        rule_findings = rule_based_scan(code)
-        
-        # 4. Compute Final Weighted Risk
-        final_score = compute_weighted_risk(rule_findings, ml_score)
-        
-        # Threshold: if rules find something or ML score is high
-        is_vuln = final_score > 35.0 or ml_result["vulnerable"]
-        severity = get_severity(final_score)
+        # 1. Unified CodeShield offline scanner (rules + redacted secrets + inline ignore + deps)
+        cs_res = _run_codeshield_snippet(code, filename, use_model=False)
+        highlights_list = [_format_finding_as_highlight(f) for f in cs_res["findings"]]
+        ml_observations: List[Dict[str, Any]] = []
 
-        # 5. Explanation and Fix
-        # We can extract rule titles for better highlights
-        rule_highlights = "\n".join([f"- {f['title']} ({f['severity']}) at line {f['line']}" for f in rule_findings[:5]])
-        ml_highlights = explain_prediction(code, is_vuln, final_score)
-        
-        highlights = f"{ml_highlights}\n\nRule Findings:\n{rule_highlights if rule_highlights else 'No specific rules triggered.'}"
-        fix = suggest_fix(code) if is_vuln else ""
+        # 2. Optional ML scorer
+        ml_score = 0.0
+        ml_vulnerable = False
+        model_used = selected_model
+        if selected_model == "CodeShield-Rules":
+            final_score = _risk_score_from_findings(cs_res["findings"])
+        elif selected_model == "Qwen2.5-Coder-1.5B":
+            q_res = _score_qwen_onnx(code, filename)
+            if not q_res["available"]:
+                raise HTTPException(status_code=503, detail=q_res["error"])
+            ml_score = float(q_res["score"] or 0.0)
+            ml_vulnerable = bool(q_res["vulnerable"])
+            final_score = max(_risk_score_from_findings(cs_res["findings"]), ml_score) if (cs_res["findings"] or ml_vulnerable) else round(ml_score * 0.5, 1)
+            if ml_vulnerable:
+                ml_observations.append({
+                    "line": 1,
+                    "content": f"Qwen2.5-Coder-1.5B ({q_res['language']}) INT8 calibrated score",
+                    "severity": q_res["severity"].upper(),
+                    "type": "ML Risk Warning (CWE-ML)",
+                    "description": f"Calibrated score {q_res['calibrated_prob']:.3f} >= {q_res['threshold']:.3f} (T={q_res['temperature']}).",
+                    "recommendation": "Manually inspect data flow and memory/input handling.",
+                    "fix": "Review function carefully; ML-only warnings do not auto-block.",
+                    "source": "ml-onnx-int8",
+                    "action": "WARN",
+                })
+        else:
+            scanner = model_manager.get_scanner(selected_model)
+            ml_result = scanner.scan(code)
+            ml_score = ml_result["score"]
+            ml_vulnerable = ml_result["vulnerable"]
+            model_used = ml_result["model_used"]
+            rule_findings = rule_based_scan(code, filename=filename)
+            final_score = compute_weighted_risk(rule_findings, ml_score)
+            if ml_vulnerable:
+                ml_observations = explain_prediction(code, True, ml_score)
+
+        is_vuln = bool(highlights_list) or final_score > 35.0 or ml_vulnerable
+        severity = get_severity(final_score)
+        fix = highlights_list[0]["fix"] if highlights_list else (suggest_fix(code) if is_vuln else "")
 
         result = {
             "vulnerable": is_vuln,
             "score": final_score,
             "severity": severity,
-            "highlights": highlights, # Now a list of objects
+            "decision": cs_res["decision"] if cs_res["decision"] == "BLOCK" else ("WARN" if is_vuln else "PASS"),
+            "highlights": highlights_list,
+            "ml_observations": ml_observations,
+            "findings": cs_res["findings"],
+            "suppressed_count": cs_res["suppressed_count"],
+            "duration_s": cs_res["duration_s"],
             "suggested_fix": fix,
-            "model_used": ml_result["model_used"]
+            "model_used": model_used,
         }
 
         # Email alert if high risk
-        email_sent = send_email_alert(code, final_score, severity, highlights)
+        email_body_highlights = "\n".join(f"- {h['type']} ({h['severity']}) at line {h['line']}" for h in highlights_list[:5])
+        email_sent = send_email_alert(code, final_score, severity, email_body_highlights or "No rule findings.")
 
         # Save to MongoDB
         if scans_collection is not None:
@@ -447,6 +699,8 @@ async def scan_code(request: CodeRequest, token: str = None):
 
         return result
 
+    except HTTPException:
+        raise
     except Exception as e:
         print(f"[scan ERROR] {str(e)}")
         raise HTTPException(status_code=500, detail=f"Scan failed: {str(e)}")
@@ -488,41 +742,77 @@ def scan_single_file(file_info: Dict, model_name: str) -> Dict:
 
 @app.post("/scan/repository")
 async def scan_repository(request: RepositoryScanRequest, token: Optional[str] = Query(None)):
+    """
+    Fast whole-repository scan backed by unified `codeshield.scanner.run_scan`:
+    rules + redacted secrets + Python/JS cross-file taint + offline OSV deps + archive gates.
+    ML is opt-in (`use_model=True`) with 2-stage `smart_ml=True` keyword funnel.
+    """
     scan_id = str(uuid.uuid4())
     user_email = None
     if token:
-        try: user_email = verify_token(token)
-        except: pass
+        try:
+            user_email = verify_token(token)
+        except Exception:
+            pass
 
     try:
+        from collections import defaultdict
+        from codeshield.scanner import run_scan
+
         repo_info = parse_github_url(request.repo_url)
         with RepositoryScanner() as scanner:
             clone_path = scanner.clone_repository(request.repo_url, branch=request.branch, access_token=request.access_token)
-            files = scanner.get_files_by_pattern(clone_path, patterns=request.file_patterns)
-            
-            if not files:
-                return {"scan_id": scan_id, "status": "completed", "total_files": 0}
-            
-            file_results = [scan_single_file(f, request.model) for f in files[:50]] # Limit to 50 files for now
-            scanned = [r for r in file_results if r["status"] == "scanned"]
-            vuln_count = sum(1 for r in scanned if r["vulnerable"])
-            avg_risk = sum(r["risk_score"] for r in scanned) / len(scanned) if scanned else 0
-            
+            cs_res = run_scan(
+                mode="all",
+                repo_root=Path(clone_path),
+                use_model=bool(request.use_model),
+                smart_ml=bool(request.smart_ml),
+                skip_tests=bool(request.skip_tests),
+                skip_examples=bool(request.skip_examples),
+                time_limit_s=120.0,
+            )
+
+            by_file: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+            for f in cs_res["findings"]:
+                by_file[f.get("file", "unknown")].append(f)
+
+            file_results = []
+            for fpath, items in sorted(by_file.items()):
+                score = _risk_score_from_findings(items)
+                file_results.append({
+                    "file_path": fpath,
+                    "status": "scanned",
+                    "risk_score": score,
+                    "severity": get_severity(score),
+                    "vulnerable": True,
+                    "highlights": [_format_finding_as_highlight(i) for i in items],
+                    "suggested_fix": items[0].get("fix", "") if items else "",
+                })
+
+            overall_risk = _risk_score_from_findings(cs_res["findings"]) if cs_res["findings"] else 0.0
             scan_result = {
                 "scan_id": scan_id,
                 "repository": repo_info["full_name"],
+                "branch": request.branch,
                 "scan_time": datetime.utcnow().isoformat(),
-                "total_files": len(files),
-                "vulnerable_files": vuln_count,
-                "overall_risk_score": round(avg_risk, 1),
+                "total_files": cs_res["files_scanned"],
+                "scanned_files": cs_res["files_scanned"],
+                "vulnerable_files": len(file_results),
+                "overall_risk_score": overall_risk,
+                "decision": cs_res["decision"],
+                "findings": cs_res["findings"],
+                "suppressed_count": cs_res["suppressed_count"],
+                "unscanned": cs_res["unscanned"],
+                "duration_s": cs_res["duration_s"],
+                "model_used": "CodeShield-Rules + Smart-ML" if request.use_model else "CodeShield-Rules (0 ML)",
                 "file_results": file_results,
                 "status": "completed",
-                "user_email": user_email
+                "user_email": user_email,
             }
-            
+
             if repository_scans_collection is not None:
                 repository_scans_collection.insert_one(scan_result.copy())
-            
+
             return scan_result
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))

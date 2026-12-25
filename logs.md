@@ -374,4 +374,23 @@ Running log of what was built, measured, and discovered in each version.
   - `spring-petclinic`: **`PASS`, `0` findings across `123` files (`7.64s`).**
   - `single-file (extras.js)`: **`PASS`, `0` findings, `30ms`** *(note: `--file` skips cross-file taint; runs rules + secrets + inline ignores)*.
   - `DVWA`: `SKIP` (`..\test_dvwa` absent locally during `task-1044`).
-- **Remaining for full `v4.1`:** generate `data/offline_osv.json`; download `models/qwen_v3_2_java_onnx/` + `tree-sitter-java` method parsing; expand `deps.py` manifests + version ranges; web app `codeshield.scanner` + Qwen vs CodeBERT/GraphCodeBERT comparison UI; standalone wheel decoupling; extra repo tests (`DVWA` re-clone, `WebGoat`/`wrongsecrets`, `Juice Shop`, `fastapi`, `axios`, C CVE tag). *(No GitHub Release published yet — releases happen only at full major version completion.)*
+- **Remaining for full `v4.1`:** download `models/qwen_v3_2_java_onnx/` from Kaggle; standalone wheel decoupling + `download-models`/`update-db`; optional `OWASP Juice Shop` / older C CVE tag; local `npm install && npm run build` check.
+
+---
+
+## v4.1 Wave 2 (`b, c, a`): Java AST, Deps + Live OSV, Extra Repos & Web App Parity (DONE)
+- **Full report:** `reports/v4_1_real_repo_eval.md`
+- **Option B (`4.1.3`):**
+  - Installed `tree-sitter-java`; added Java `method_declaration`/`constructor_declaration` parsing in `ml/parser_treesitter.py` and method-level Java ML scoring in `codeshield/scanner.py`.
+  - Expanded `codeshield/deps.py` to `pyproject.toml`, `pom.xml`, `build.gradle(.kts)`, `go.mod`, `Cargo.toml`, `Gemfile`, and `composer.json` + OSV `ranges`/`versions` matching + mtime cache.
+  - Updated `scripts/update_offline_osv.py` to keep `severity`, `ranges`, and `versions`; generated **`data/offline_osv.json` (`6.79 MB`: `2,510` PyPI / `2,504` npm / `2,501` Maven links)** and verified live (`open-webui` unpinned → 3 hits, `==0.9.6` → 0 hits for `GHSA-226f-f24g-524w`).
+- **Option C (`4.1.6`, `task-1177`):**
+  - `DVWA`: `BLOCK`, `240` files, **`94 → 48` findings (`-49%`)**, **`0` static DDL FPs**, **`3.78s`** (`4.5×` faster).
+  - `OWASP/wrongsecrets`: `BLOCK`, `2,308` files, `143` findings (`30` secrets, `97` rules, **`15` live `offline-osv`**, `1` `python-taint`), `44.09s`.
+  - `fastapi` (`--skip-tests --skip-examples`): **`WARN` (`0` false `BLOCK`s)**, `2,035` files, **`4` findings** (`99.8%` clean; `557` unscanned cleanly at `60s` timeout cap).
+  - `axios`: `92` all (`38.12s`) → **`11` (`-88%`, `5.90s`)** with `--skip-tests --skip-examples` (`4` `CWE-798`, `4` `CWE-22`, **`3` live `offline-osv`**).
+- **Option A (`4.1.4.2` Web App Parity & Comparison):**
+  - `backend/app.py`: unified `POST /scan` (list `highlights`, `CodeShield-Rules`, `Qwen2.5-Coder-1.5B`), added `GET /models/benchmarks` and `POST /scan/compare`, and wired `POST /scan/repository` to `codeshield.scanner.run_scan`.
+  - `frontend/`: updated `api.ts`, `ModelSelector.tsx`, `VulnerabilityScanner.tsx` ("Compare Models" button + table), and `ModelComparisonChart.tsx` (Java MegaVul + OOD note).
+  - **Verification:** `py_compile` + stubbed async smoke test PASS (local CLI env lacks `pymongo` and `frontend/node_modules`).
+- **Tests & CI:** expanded `codeshield/tests/test_v4_1_regressions.py` (manifest parsers, version ranges, Java AST) and added `tree-sitter-java` to `.github/workflows/codeshield-tests.yml`. **All 5 offline suites PASS.**

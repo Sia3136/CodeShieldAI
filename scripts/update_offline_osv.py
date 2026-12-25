@@ -45,11 +45,24 @@ def fetch_ecosystem_advisories(ecosystem: str, max_items: int = 5000) -> Dict[st
                 pkg = (aff.get("package") or {}).get("name", "")
                 if not pkg:
                     continue
-                out.setdefault(pkg.lower(), []).append({
+                sev = "HIGH"
+                db_spec = adv.get("database_specific") or {}
+                if isinstance(db_spec.get("severity"), str):
+                    sev = db_spec["severity"].upper()
+                entry: Dict = {
                     "id": adv_id,
                     "summary": summary,
                     "ecosystem": ecosystem,
-                })
+                    "severity": sev if sev in {"CRITICAL", "HIGH", "MEDIUM", "LOW"} else "HIGH",
+                }
+                if aff.get("ranges"):
+                    entry["ranges"] = [
+                        {"type": r.get("type", "ECOSYSTEM"), "events": r.get("events", [])}
+                        for r in aff["ranges"][:3]
+                    ]
+                if aff.get("versions"):
+                    entry["versions"] = aff["versions"][:50]
+                out.setdefault(pkg.lower(), []).append(entry)
                 count += 1
             if count >= max_items:
                 break

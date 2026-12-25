@@ -346,32 +346,47 @@ def run_scan(
             else:
                 unscanned.append({"file": rel_path, "reason": f"model unavailable: {model.load_error}"})
 
-        # 4b. Optional offline Java ML model (only when models/qwen_v3_2_java_onnx/ exists locally)
+        # 4b. Optional offline Java ML model (method-level via tree-sitter-java)
         if java_model is not None and ext == ".java":
-            if smart_ml and not any(kw in code.lower() for kw in _ML_RISK_KEYWORDS_JAVA):
-                pass
-            elif java_model.ensure_loaded():
+            if java_model.ensure_loaded():
+                from parser_treesitter import parse_functions_from_code
+                funcs = parse_functions_from_code(code, file_path=rel_path, language="java")
                 thresh = java_model.strict_threshold if strict_threshold else java_model.warn_threshold
-                ck = cache_key(code, JAVA_MODEL_VERSION, RULES_VERSION)
-                score = store.get_cached_score(ck)
-                if score is None and time.perf_counter() - t0 < time_limit_s:
-                    pred = java_model.score_function(code)
-                    score = float(pred["score"])
-                    store.put_cached_score(ck, score, JAVA_MODEL_VERSION)
-                if score is not None and score >= thresh:
-                    all_findings.append({
-                        "rule_id": "ML-QWEN-V3.2-JAVA",
-                        "cwe_id": "CWE-ML",
-                        "title": f"Java ML risk warning (score={score:.2f})",
-                        "severity": "MEDIUM" if score < java_model.strict_threshold else "HIGH",
-                        "file": rel_path,
-                        "line": 1,
-                        "snippet": f"{rel_path} (lines 1-{code.count(chr(10)) + 1})",
-                        "message": f"Offline Qwen2.5-Coder Java INT8 scored {score:.3f} >= {thresh:.3f} (calibrated T={java_model.temperature}).",
-                        "fix": "Manually inspect input validation, SQL/command construction, deserialization, and authorization in this Java file.",
-                        "source": "ml-onnx-int8-java",
-                        "action": "WARN",
-                    })
+                for fn in funcs:
+                    if not fn.parsed_by_ast and not warned_whole_file:
+                        print(
+                            "[codeshield] warning: tree-sitter Java parser unavailable or found no methods; "
+                            "falling back to whole-file ML scoring. Install tree-sitter-java.",
+                            file=sys.stderr,
+                        )
+                        warned_whole_file = True
+                    if smart_ml and not any(kw in fn.code.lower() for kw in _ML_RISK_KEYWORDS_JAVA):
+                        continue
+                    if time.perf_counter() - t0 >= time_limit_s:
+                        unscanned.append({"file": f"{rel_path}:{fn.start_line}", "reason": "timeout"})
+                        break
+                    ck = cache_key(fn.code, JAVA_MODEL_VERSION, RULES_VERSION)
+                    score = store.get_cached_score(ck)
+                    if score is None:
+                        pred = java_model.score_function(fn.code)
+                        score = float(pred["score"])
+                        store.put_cached_score(ck, score, JAVA_MODEL_VERSION)
+                    if score >= thresh:
+                        all_findings.append({
+                            "rule_id": "ML-QWEN-V3.2-JAVA",
+                            "cwe_id": "CWE-ML",
+                            "title": f"Java ML risk warning in `{fn.func_name}` (score={score:.2f})",
+                            "severity": "MEDIUM" if score < java_model.strict_threshold else "HIGH",
+                            "file": rel_path,
+                            "line": fn.start_line,
+                            "snippet": f"method {fn.func_name} (lines {fn.start_line}-{fn.end_line})",
+                            "message": f"Offline Qwen2.5-Coder Java INT8 scored {score:.3f} >= {thresh:.3f} (calibrated T={java_model.temperature}).",
+                            "fix": "Manually inspect input validation, SQL/command construction, deserialization, and authorization in this Java method.",
+                            "source": "ml-onnx-int8-java",
+                            "action": "WARN",
+                        })
+            else:
+                unscanned.append({"file": rel_path, "reason": f"java model unavailable: {java_model.load_error}"})
 
     # 5. Cross-file Python & JS/TS call graph & source-to-sink taint analysis
     if len(py_files_for_taint) >= 1 and mode in ("range", "all"):

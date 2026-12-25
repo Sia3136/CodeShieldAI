@@ -53,6 +53,9 @@ export function ModelComparisonChart() {
                 <p className="text-sm text-center mt-4 text-slate-600 dark:text-slate-400">
                     Qwen2.5-Coder-1.5B (v2.4.2, 1:5 ratio, calibrated) achieves 2.6× higher F1 (24.6%), +50% PR-AUC (17.2%), and 18× lower FPR (2.3%) than GraphCodeBERT on unseen C/C++ code.
                 </p>
+                <p className="text-xs text-center mt-2 text-slate-500 dark:text-slate-400">
+                    Java (MegaVul test, 5.7% vuln): <strong>F1 48.5%</strong> · <strong>PR-AUC 49.1%</strong> · <strong>ROC-AUC 90.1%</strong> · <strong>FPR 4.6%</strong>. Python &amp; JS Qwen adapters were rejected on OOD Zenodo checks (ROC-AUC 43.6% / 57.5%) — those languages use rules + cross-file taint.
+                </p>
             </CardContent>
         </Card>
     );
