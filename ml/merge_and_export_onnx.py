@@ -190,8 +190,9 @@ def main():
 
     if args.skip_fp32_after_quant:
         fp32_path.unlink(missing_ok=True)
+        Path(str(fp32_path) + ".data").unlink(missing_ok=True)
         for p in list(args.out_dir.iterdir()):
-            if p.is_file() and (p.name.endswith(".onnx.data") or p.name.startswith("onnx__")):
+            if p.is_file() and p.name.startswith("onnx__"):
                 p.unlink(missing_ok=True)
 
     cal_meta = {
