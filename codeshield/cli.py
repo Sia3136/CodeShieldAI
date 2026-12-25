@@ -127,6 +127,89 @@ def cmd_suppress(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_update_db(args: argparse.Namespace) -> int:
+    """Download/refresh offline OSV snapshot (`data/offline_osv.json`) using stdlib only."""
+    import io
+    import json
+    import urllib.request
+    import zipfile
+    from datetime import datetime, timezone
+
+    base_url = "https://osv-vulnerabilities.storage.googleapis.com/{eco}/all.zip"
+    if args.dry_run:
+        for eco in args.ecosystems:
+            print(f"[DRY-RUN] Would fetch {base_url.format(eco=eco)} -> {args.out}")
+        return 0
+
+    snapshot = {"generated_at": datetime.now(timezone.utc).isoformat(), "ecosystems": {}}
+    for eco in args.ecosystems:
+        url = base_url.format(eco=eco)
+        print(f"[OSV] Downloading {eco} from {url} ...", flush=True)
+        with urllib.request.urlopen(url, timeout=60) as resp:
+            blob = resp.read()
+        out_map = {}
+        count = 0
+        with zipfile.ZipFile(io.BytesIO(blob)) as zf:
+            for name in zf.namelist():
+                if not name.endswith(".json"):
+                    continue
+                try:
+                    adv = json.loads(zf.read(name).decode("utf-8", errors="ignore"))
+                except Exception:
+                    continue
+                adv_id = adv.get("id", "")
+                summary = (adv.get("summary") or adv.get("details") or "")[:180]
+                sev = str((adv.get("database_specific") or {}).get("severity", "HIGH")).upper()
+                if sev not in {"CRITICAL", "HIGH", "MEDIUM", "LOW"}:
+                    sev = "HIGH"
+                for aff in adv.get("affected") or []:
+                    pkg = (aff.get("package") or {}).get("name", "")
+                    if not pkg:
+                        continue
+                    entry = {"id": adv_id, "summary": summary, "ecosystem": eco, "severity": sev}
+                    if aff.get("ranges"):
+                        entry["ranges"] = [{"type": r.get("type", "ECOSYSTEM"), "events": r.get("events", [])} for r in aff["ranges"][:3]]
+                    if aff.get("versions"):
+                        entry["versions"] = aff["versions"][:50]
+                    out_map.setdefault(pkg.lower(), []).append(entry)
+                    count += 1
+                if count >= args.max_per_ecosystem:
+                    break
+        print(f"[OSV] {eco}: indexed {count:,} links across {len(out_map):,} packages")
+        snapshot["ecosystems"][eco.lower()] = out_map
+
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(snapshot, indent=2), encoding="utf-8")
+    print(f"[OSV] Saved offline snapshot to {out_path} ({out_path.stat().st_size/1e6:.2f} MB)")
+    return 0
+
+
+def cmd_download_models(args: argparse.Namespace) -> int:
+    """Check local offline ONNX model availability and print setup instructions."""
+    models_dir = Path(args.out_dir)
+    expected = {
+        "c_cpp": models_dir / "qwen_v2_5_onnx" / "model_int8_wo.onnx",
+        "java": models_dir / "qwen_v3_2_java_onnx" / "model_int8_wo.onnx",
+    }
+    print("CodeShield Offline ML Model Status:")
+    missing = []
+    for lang, p in expected.items():
+        if p.exists():
+            total_mb = sum(f.stat().st_size for f in p.parent.iterdir() if f.is_file()) / 1e6
+            print(f"  [OK]      {lang}: {p} (dir total {total_mb:.1f} MB)")
+        else:
+            print(f"  [MISSING] {lang}: {p}")
+            missing.append(lang)
+    if missing:
+        print("\nNote: CodeShield works 100% offline without ML models (rules + secrets + taint + OSV deps).")
+        print("To enable offline ONNX ML scoring, place exported MatMulNBits INT8 directories under:")
+        print(f"  - {models_dir / 'qwen_v2_5_onnx'}   (C/C++, PrimeVul-calibrated)")
+        print(f"  - {models_dir / 'qwen_v3_2_java_onnx'} (Java, MegaVul-calibrated)")
+        print("Python & JS adapters are intentionally excluded (rejected on OOD Zenodo checks).")
+    return 0
+
+
 def cmd_history(args: argparse.Namespace) -> int:
     store = LocalStore(Path(args.db))
     rows = store.list_history(limit=args.limit)
@@ -178,6 +261,15 @@ def main() -> None:
     p_hist.add_argument("--limit", type=int, default=20)
     p_hist.add_argument("--db", default=".codeshield/history.sqlite")
 
+    p_db = sub.add_parser("update-db", help="Download/refresh offline OSV dependency vulnerability snapshot.")
+    p_db.add_argument("--ecosystems", nargs="+", default=["PyPI", "npm", "Maven"])
+    p_db.add_argument("--max-per-ecosystem", type=int, default=2500)
+    p_db.add_argument("--out", default="data/offline_osv.json")
+    p_db.add_argument("--dry-run", action="store_true")
+
+    p_dl = sub.add_parser("download-models", help="Check offline ONNX model status and setup paths.")
+    p_dl.add_argument("--out-dir", default="models")
+
     args = parser.parse_args()
     if args.command == "init":
         sys.exit(cmd_init(Path(args.repo), with_push_ml=args.with_push_ml))
@@ -187,6 +279,10 @@ def main() -> None:
         sys.exit(cmd_suppress(args))
     elif args.command == "history":
         sys.exit(cmd_history(args))
+    elif args.command == "update-db":
+        sys.exit(cmd_update_db(args))
+    elif args.command == "download-models":
+        sys.exit(cmd_download_models(args))
 
 
 if __name__ == "__main__":

@@ -81,6 +81,22 @@ All 5 suites exited `0` locally:
 - **`frontend/`:** updated `api.ts` (`compareModels`), `ModelSelector.tsx` (`CodeShield-Rules`, `Qwen2.5-Coder-1.5B`), `VulnerabilityScanner.tsx` ("Compare Models" button + side-by-side comparison table), and `ModelComparisonChart.tsx` (Java MegaVul & OOD note).
 - **Verification note:** `py_compile` + stubbed async smoke test of `/models/benchmarks`, `/scan`, and `/scan/compare` **PASS** (`pymongo` is not installed in local CLI env). `frontend/node_modules` is not installed locally so `vite build` was not run locally.
 
+### Wave 3 — Caveats Fixed, Standalone Wheel & Extra Real-World Repos
+- **Frontend build verified:** `npm install && npm run build` in `frontend/` → **`✓ built in 47.72s`**, `3,853` modules transformed, **0 errors** (chunks >500 kB warning only).
+- **Zero-stub backend runtime verified:** installed `pymongo`, `bcrypt`, `python-jose`, `PyGithub`, `email-validator`; zero-stub `backend/app.py` check **PASS** across `GET /`, `GET /models/benchmarks`, `POST /scan` (`CodeShield-Rules`, list `highlights`), `POST /scan/compare`, and `POST /scan/repository` (invalid URL → `400`).
+- **Standalone wheel decoupled (`4.1.4.3`):** bundled deterministic helpers + `thresholds.json` under `codeshield/_bundled/` (drift-guarded by `test_bundled_wheel_sync()`), removed `sys.path` coupling from `codeshield/scanner.py` & `codeshield/model_onnx.py`, added `codeshield download-models` (reports full dir size: **`2,412.3 MB`** for `c_cpp`) and `codeshield update-db` (stdlib OSV updater), added `tree-sitter-java` to `pyproject.toml`. Built `codeshield-3.4.0-py3-none-any.whl` and verified `run_scan()` from outside the repo (**`BLOCK`**, 2 `CWE-94` hits).
+- **New real-world repos tested (`15` total across the project):**
+  - **`OWASP/juice-shop` (`--all`):** `BLOCK`, `948` files, `393` findings (`BLOCK=88, WARN=305`), `44.52s` — caught **`2` REAL Zip-Slip archives** (`test/files/arbitraryFileWrite.zip`, `test/files/videoExploit.zip`), **`11` live `offline-osv`**, `72` secrets, `1` `js-taint`.
+  - **`OWASP/juice-shop` (`--skip-tests`):** `BLOCK`, `795` files, **`102` findings (`-74%`)**, `BLOCK=18, WARN=84`, `27.43s`.
+  - **`madler/zlib v1.2.11` (before fix):** `BLOCK`, `249` files, `649` findings (`555` `CWE-22`, of which `553` were Visual Studio `.vcxproj`/`.filters`/`.vcproj`/`.qpg` XML build paths!).
+  - **`madler/zlib v1.2.11` (after skipping VS XML build files in `scanner.py`):** **`BLOCK`, `249` files, `96` findings (`-85.2%`), `CWE-22: 555 → 2 (-99.6%)`, `14.92s → 3.09s` (`4.8×` faster)**; kept `59` `CWE-120`, `20` `CWE-190`, `7` `CWE-415`, `6` `CWE-416`, `1` `CWE-134`, `1` `CWE-787`.
+- **2-stage `--smart-ml` candidate reduction measured on real repos:**
+  - `cJSON` (C/C++): `1,061` functions → `89` kept (**`91.6%` skipped**)
+  - `zlib v1.2.11` (C/C++): `522` functions → `184` kept (**`64.8%` skipped**)
+  - `spring-petclinic` (Java): `203` methods → `11` kept (**`94.6%` skipped**)
+  - `OWASP/wrongsecrets` (Java): `984` methods → `148` kept (**`85.0%` skipped**)
+- **Only remaining external item:** download exported `models/qwen_v3_2_java_onnx/` (`~2.3 GB` `MatMulNBits` INT8) from Kaggle to enable local Java ONNX inference. *(Note: `model_int8.onnx` in Downloads is the older `1.55 GB` naive `QUInt8` file, NOT `MatMulNBits`.)*
+
 ### Updated CI / Regression Tests
-- Added `test_deps_manifests_and_version_ranges` and `test_java_ast_parser` to `codeshield/tests/test_v4_1_regressions.py` and added `tree-sitter-java` to `.github/workflows/codeshield-tests.yml`.
+- Added `test_deps_manifests_and_version_ranges`, `test_java_ast_parser`, and `test_bundled_wheel_sync` to `codeshield/tests/test_v4_1_regressions.py` and added `tree-sitter-java` to `.github/workflows/codeshield-tests.yml`.
 - **All 5 offline test suites PASS** (`v2.6`, `v2.7`, `v3.1`, `v3.3`, `v4.1`).

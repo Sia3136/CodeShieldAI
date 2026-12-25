@@ -66,11 +66,6 @@ from .model_onnx import OfflineOnnxModel
 from .secrets import run_gitleaks_if_available, scan_secrets_in_text
 from .store import LocalStore, cache_key, finding_fingerprint
 
-_REPO_ROOT = Path(__file__).resolve().parent.parent
-for _p in (str(_REPO_ROOT / "backend"), str(_REPO_ROOT / "ml")):
-    if _p not in sys.path:
-        sys.path.insert(0, _p)
-
 
 def _git_stdout(args: List[str], cwd: Path) -> str:
     proc = subprocess.run(["git"] + args, cwd=str(cwd), capture_output=True, text=True, check=False)
@@ -138,14 +133,17 @@ def collect_all_targets(repo_root: Path) -> List[Tuple[str, bytes]]:
 
 
 def _run_rule_engine(code: str, rel_path: str) -> List[Dict[str, Any]]:
-    from hybrid_detection import rule_based_scan
-    from scan_cache import matching_rule_categories
+    from ._bundled.hybrid_detection import rule_based_scan
+    from ._bundled.scan_cache import matching_rule_categories
     from .secrets import redact_secret
     import re as _re
 
     ext = Path(rel_path).suffix.lower()
-    # Skip prose/markup/CSS/notebook files for code rules (secrets still run on all files!)
-    if ext in {".md", ".rst", ".html", ".htm", ".css", ".ipynb"}:
+    # Skip prose/markup/CSS/notebook and IDE build-project XML files for code rules (secrets still run on all files!)
+    if ext in {
+        ".md", ".rst", ".html", ".htm", ".css", ".ipynb",
+        ".vcxproj", ".filters", ".vcproj", ".sln", ".qpg", ".props",
+    }:
         return []
 
     # Keyword gate: skip rule engine if no risky keywords exist in file
@@ -306,7 +304,7 @@ def run_scan(
         # 4. Optional offline ML model (C/C++ functions via Tree-sitter, cached!)
         if model is not None and ext in {".c", ".cpp", ".cc", ".cxx", ".h", ".hpp"}:
             if model.ensure_loaded():
-                from parser_treesitter import parse_functions_from_code
+                from ._bundled.parser_treesitter import parse_functions_from_code
                 funcs = parse_functions_from_code(code, file_path=rel_path)
                 thresh = model.strict_threshold if strict_threshold else model.warn_threshold
                 for fn in funcs:
@@ -349,7 +347,7 @@ def run_scan(
         # 4b. Optional offline Java ML model (method-level via tree-sitter-java)
         if java_model is not None and ext == ".java":
             if java_model.ensure_loaded():
-                from parser_treesitter import parse_functions_from_code
+                from ._bundled.parser_treesitter import parse_functions_from_code
                 funcs = parse_functions_from_code(code, file_path=rel_path, language="java")
                 thresh = java_model.strict_threshold if strict_threshold else java_model.warn_threshold
                 for fn in funcs:

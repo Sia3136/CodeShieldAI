@@ -394,3 +394,19 @@ Running log of what was built, measured, and discovered in each version.
   - `frontend/`: updated `api.ts`, `ModelSelector.tsx`, `VulnerabilityScanner.tsx` ("Compare Models" button + table), and `ModelComparisonChart.tsx` (Java MegaVul + OOD note).
   - **Verification:** `py_compile` + stubbed async smoke test PASS (local CLI env lacks `pymongo` and `frontend/node_modules`).
 - **Tests & CI:** expanded `codeshield/tests/test_v4_1_regressions.py` (manifest parsers, version ranges, Java AST) and added `tree-sitter-java` to `.github/workflows/codeshield-tests.yml`. **All 5 offline suites PASS.**
+
+---
+
+## v4.1 Wave 3: Caveats Cleared, Standalone Wheel & Extra Real-World Tests (DONE)
+- **Full report:** `reports/v4_1_real_repo_eval.md`
+- **Caveats fixed:**
+  - `frontend` `npm install && npm run build`: **`✓ built in 47.72s`** (`3,853` modules, `0` errors).
+  - Zero-stub `backend/app.py` runtime check: **PASS** across `GET /`, `GET /models/benchmarks`, `POST /scan`, `POST /scan/compare`, and `POST /scan/repository`.
+  - Standalone wheel decoupled (`codeshield/_bundled/` + drift guard + `codeshield download-models` + stdlib `codeshield update-db` + `tree-sitter-java` in `pyproject.toml`); verified built `.whl` outside repo (`BLOCK`, `2` `CWE-94` hits).
+  - `codeshield/scanner.py`: skipped VS build-project XML (`.vcxproj`, `.filters`, `.vcproj`, `.sln`, `.qpg`, `.props`) from code rules (secrets still run).
+- **New real-world repos tested:**
+  - `OWASP/juice-shop`: `393` all (`44.52s`, caught **`2` real `Zip-Slip` test zips**, `11` live `offline-osv`, `72` secrets, `1` `js-taint`) → **`102` (`-74%`, `27.43s`)** w/ `--skip-tests`.
+  - `madler/zlib v1.2.11`: **`649 → 96` findings (`-85.2%`)**, **`CWE-22: 555 → 2` (`-99.6%`)**, **`14.92s → 3.09s` (`4.8×` faster)**; kept `59` `CWE-120`, `20` `CWE-190`, `7` `CWE-415`, `6` `CWE-416`, `1` `CWE-134`, `1` `CWE-787`.
+- **2-stage `--smart-ml` skip rates measured:** `cJSON` **`91.6%`**, `zlib v1.2.11` **`64.8%`**, `spring-petclinic` **`94.6%`**, `OWASP/wrongsecrets` **`85.0%`** skipped!
+- **All 5 offline test suites PASS** (including `test_bundled_wheel_sync`).
+- **Remaining external item:** download exported `models/qwen_v3_2_java_onnx/` (`~2.3 GB` `MatMulNBits`) from Kaggle.

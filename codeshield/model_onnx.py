@@ -7,16 +7,13 @@ thresholds (default warn=0.7450, strict=0.8200).
 """
 
 import json
-import sys
 from pathlib import Path
 from typing import Any, Dict, Optional
 
 import numpy as np
 
-# Ensure ml/ is importable for sliding windowing
+_BUNDLED_DIR = Path(__file__).resolve().parent / "_bundled"
 _REPO_ROOT = Path(__file__).resolve().parent.parent
-if str(_REPO_ROOT / "ml") not in sys.path:
-    sys.path.insert(0, str(_REPO_ROOT / "ml"))
 
 
 def _sigmoid(x: float) -> float:
@@ -40,8 +37,10 @@ class OfflineOnnxModel:
         self.available = False
         self.load_error: Optional[str] = None
 
-        # Prefer language-specific calibrated thresholds from config/thresholds.json
+        # Prefer language-specific calibrated thresholds from repo config or bundled thresholds.json
         cfg_path = _REPO_ROOT / "config" / "thresholds.json"
+        if not cfg_path.exists():
+            cfg_path = _BUNDLED_DIR / "thresholds.json"
         loaded_from_cfg = False
         if cfg_path.exists():
             try:
@@ -88,7 +87,7 @@ class OfflineOnnxModel:
         if not self.ensure_loaded():
             raise RuntimeError(self.load_error or "ONNX model unavailable")
 
-        from windowing import chunk_function_to_windows
+        from ._bundled.windowing import chunk_function_to_windows
 
         wins = chunk_function_to_windows(
             code=code,

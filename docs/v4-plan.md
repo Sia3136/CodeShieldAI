@@ -35,12 +35,12 @@ Targeted directly at the real issues verified in [LIMITATIONS.md](LIMITATIONS.md
    - **2-stage whole-repo scan (`--all --smart-ml`):** Stage 1 sweeps 100% of the repo with rules + secrets + taint + deps; Stage 2 runs SQLite-cached Qwen INT8 **only** on error-prone candidate functions containing sink/input/memory keywords.
    - **`pre-push` ML opt-in (`codeshield init --with-push-ml`):** developers never wait on pushes by default.
    - **GitHub CI/CD PR & post-push (`codeshield-pr.yml`):** primary unbypassable enforcement gate (rules + cross-file taint + optional ML on PR diff + SARIF).
-2. **Web app model integration & comparison (`backend/` + `frontend/`) — ✅ DONE (local `vite build` / HF Space live test pending):**
-   - ✅ Wired `codeshield.scanner.run_scan` into `backend/app.py` (`/scan` returning structured list `highlights` + `/scan/repository` with `use_model`/`smart_ml`/`skip_tests`/`skip_examples`).
-   - ✅ Added `GET /models/benchmarks` and `POST /scan/compare` (`CodeBERT`, `GraphCodeBERT`, `Qwen2.5-Coder-1.5B` INT8) + frontend comparison table & `ModelSelector` options.
-3. **Standalone packaging — ⏳ Pending:**
-   - Remove `sys.path` coupling by bundling deterministic rules & windowing helpers inside `codeshield/` so `pip install codeshield` works from **any** directory without cloning the full repo.
-   - Add `codeshield download-models` & `codeshield update-db` commands for one-step initial offline setup.
+2. **Web app model integration & comparison (`backend/` + `frontend/`) — ✅ DONE:**
+   - ✅ Wired `codeshield.scanner.run_scan` into `backend/app.py` (`/scan`, `/scan/compare`, `/models/benchmarks`, `/scan/repository`); **zero-stub runtime check PASS**.
+   - ✅ Frontend `ModelSelector` + comparison table + `ModelComparisonChart`; **`vite build` PASS (`47.72s`, 0 errors)**.
+3. **Standalone packaging — ✅ DONE:**
+   - ✅ Bundled deterministic helpers + `thresholds.json` under `codeshield/_bundled/` (drift-guarded in CI); built `codeshield-3.4.0-py3-none-any.whl` and verified `run_scan()` outside the repo.
+   - ✅ Added `codeshield download-models` & `codeshield update-db` CLI commands.
 
 ## 4.1.5 — Future ML Track *(Separate GPU Session, Optional)*
 - Build **diverse, zero-repo-overlap, imbalanced (`1:5`+)** Python & JavaScript datasets (**500+ repos each**, filtered free of minified JS) before retrying Python/JS ML fine-tuning.
@@ -48,10 +48,11 @@ Targeted directly at the real issues verified in [LIMITATIONS.md](LIMITATIONS.md
 - Always gate every new model with **OOD Zenodo/CVE pair checks (`ROC-AUC >= 0.75`)** before exporting ONNX.
 - Optional: benchmark **INT4 `MatMulNBits`** (`<3s/fn` CPU target, keep only if `Spearman r >= 0.95`).
 
-## 4.1.6 — Expanded Real-World Testing Matrix *(Core matrix DONE)*
-- ✅ **Vulnerable repos tested:** `digininja/DVWA` (`94→48`, `0` DDL FPs, `3.78s`), `OWASP/wrongsecrets` (`143` hits, `30` secrets, `15` live `offline-osv`). *(Optional next: `OWASP Juice Shop`, older C CVE tag.)*
+## 4.1.6 — Expanded Real-World Testing Matrix *(DONE — 15 real repos)*
+- ✅ **Vulnerable repos tested:** `digininja/DVWA` (`94→48`, `0` DDL FPs, `3.78s`), `OWASP/wrongsecrets` (`143` hits, `30` secrets, `15` live `offline-osv`), `OWASP/juice-shop` (`393→102` w/ `--skip-tests`, **`2` real `Zip-Slip` test zips**), `madler/zlib v1.2.11` (`649→96`, `CWE-22: 555→2`, `3.09s`).
 - ✅ **Safe/benign repos tested:** `fastapi/fastapi` (`4` warnings, `0` false `BLOCK`s), `axios/axios` (`92→11` w/ skip flags), `spring-projects/spring-petclinic` (`0` hits). *(Re-check `petclinic` once `qwen_v3_2_java_onnx` is downloaded.)*
-- ✅ **End-to-end tool tests:** live `data/offline_osv.json` lookup, `.tar.gz` Zip-Slip gate, inline `# codeshield: ignore`, Java AST parsing, manifest parsers/ranges, and `codeshield/tests/test_v4_1_regressions.py` in GitHub Actions CI.
+- ✅ **2-stage `--smart-ml` skip rates:** `cJSON` `91.6%`, `zlib` `64.8%`, `spring-petclinic` `94.6%`, `OWASP/wrongsecrets` `85.0%`.
+- ✅ **End-to-end tool tests:** live `data/offline_osv.json` lookup, `.tar.gz`/`.zip` Zip-Slip gate, inline `# codeshield: ignore`, Java AST parsing, manifest parsers/ranges, standalone wheel outside repo, and all 5 CI test suites.
 
 ---
 

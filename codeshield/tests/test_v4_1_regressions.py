@@ -162,6 +162,19 @@ def test_java_ast_parser():
     print("[PASS] Java AST constructor & method parsing with exact lines")
 
 
+def test_bundled_wheel_sync():
+    pairs = [
+        (REPO_ROOT / "backend" / "hybrid_detection.py", REPO_ROOT / "codeshield" / "_bundled" / "hybrid_detection.py"),
+        (REPO_ROOT / "ml" / "scan_cache.py", REPO_ROOT / "codeshield" / "_bundled" / "scan_cache.py"),
+        (REPO_ROOT / "ml" / "windowing.py", REPO_ROOT / "codeshield" / "_bundled" / "windowing.py"),
+        (REPO_ROOT / "ml" / "parser_treesitter.py", REPO_ROOT / "codeshield" / "_bundled" / "parser_treesitter.py"),
+        (REPO_ROOT / "config" / "thresholds.json", REPO_ROOT / "codeshield" / "_bundled" / "thresholds.json"),
+    ]
+    for src, dst in pairs:
+        assert dst.exists() and src.read_bytes() == dst.read_bytes(), f"Drift detected: {src} vs {dst}"
+    print("[PASS] Standalone wheel _bundled/ files match source copies")
+
+
 if __name__ == "__main__":
     test_nested_osv_schema()
     test_tar_archive_gate()
@@ -170,4 +183,5 @@ if __name__ == "__main__":
     test_non_blocking_init()
     test_deps_manifests_and_version_ranges()
     test_java_ast_parser()
+    test_bundled_wheel_sync()
     print("\nALL v4.1 REGRESSION TESTS PASSED!")

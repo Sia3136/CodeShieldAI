@@ -1,0 +1,71 @@
+{
+  "c_cpp": {
+    "model": "qwen2.5-coder-1.5b-v2.4.2-int8-wo",
+    "dataset": "PrimeVul v0.1 (clean v2.1, 1:5 ratio)",
+    "license": "MIT (DLVulDet/PrimeVul)",
+    "temperature": 1.35,
+    "default_warn_threshold": 0.745,
+    "strict_threshold_fpr_2pct": 0.82,
+    "status": "trained_and_evaluated",
+    "test_metrics": {
+      "pr_auc": 0.1715,
+      "roc_auc": 0.8662,
+      "f1": 0.2461,
+      "fpr": 0.0232
+    }
+  },
+  "python": {
+    "model": "qwen2.5-coder-1.5b-v3.2-python (REJECTED — failed OOD)",
+    "dataset": "S-AIR-L/PyCode-Vul (MIT, 13-repo overlap)",
+    "license": "MIT (S-AIR-L/PyCode-Vul)",
+    "temperature": 2.231,
+    "default_warn_threshold": 0.675,
+    "strict_threshold_fpr_2pct": 0.54,
+    "status": "rules_and_cross_file_taint_active_ml_rejected_ood",
+    "test_metrics": {
+      "in_dist_pr_auc": 0.9977,
+      "in_dist_f1": 0.9844,
+      "ood_zenodo_roc_auc": 0.4364,
+      "ood_zenodo_pr_auc": 0.4754,
+      "ood_pair_ranking_acc": 0.422,
+      "ood_fpr": 0.258
+    }
+  },
+  "javascript": {
+    "model": "qwen2.5-coder-1.5b-v3.2-javascript (REJECTED — failed OOD)",
+    "dataset": "Kaggle 10-CWE JS + sijjeel/js-vuln-dataset (balanced + minified)",
+    "license": "Verify Kaggle/sijjeel redistribution terms",
+    "temperature": 2.4187,
+    "default_warn_threshold": 0.81,
+    "strict_threshold_fpr_2pct": 0.81,
+    "strict_threshold_fpr_1pct": 0.865,
+    "status": "rules_and_cross_file_taint_active_ml_rejected_ood",
+    "test_metrics": {
+      "in_dist_pr_auc": 0.9568,
+      "in_dist_f1": 0.874,
+      "ood_zenodo_roc_auc": 0.575,
+      "ood_zenodo_pr_auc": 0.5929,
+      "ood_pair_ranking_acc": 0.542,
+      "ood_fpr": 0.946
+    }
+  },
+  "java": {
+    "model": "qwen2.5-coder-1.5b-v3.2-java",
+    "dataset": "MegaVul Java (1:5 train, 5.70% vuln valid/test)",
+    "license": "Verify MegaVul / GPL-3.0 redistribution terms",
+    "temperature": 1.1616,
+    "default_warn_threshold": 0.505,
+    "strict_threshold_fpr_2pct": 0.75,
+    "strict_threshold_fpr_1pct": 0.845,
+    "status": "trained_and_evaluated",
+    "test_metrics": {
+      "pr_auc": 0.4908,
+      "roc_auc": 0.901,
+      "f1_best": 0.4845,
+      "f1_fpr_2pct": 0.4646,
+      "fpr_2pct": 0.019,
+      "precision_fpr_1pct": 0.6928,
+      "fpr_1pct": 0.0089
+    }
+  }
+}

@@ -18,6 +18,7 @@ ml = [
     "tree-sitter",
     "tree-sitter-c",
     "tree-sitter-cpp",
+    "tree-sitter-java",
 ]
 
 [project.scripts]
@@ -25,3 +26,6 @@ codeshield = "codeshield.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["codeshield*"]
+
+[tool.setuptools.package-data]
+"codeshield._bundled" = ["*.json"]
