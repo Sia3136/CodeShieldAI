@@ -37,3 +37,6 @@ jobs:
 
       - name: Run v4.1 regression suite
         run: python codeshield/tests/test_v4_1_regressions.py
+
+      - name: Run v4.2 Go/Rust/Java SQLi & gate suite
+        run: python codeshield/tests/test_v4_2_lang_rules.py

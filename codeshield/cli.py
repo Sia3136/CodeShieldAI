@@ -262,7 +262,7 @@ def main() -> None:
     p_hist.add_argument("--db", default=".codeshield/history.sqlite")
 
     p_db = sub.add_parser("update-db", help="Download/refresh offline OSV dependency vulnerability snapshot.")
-    p_db.add_argument("--ecosystems", nargs="+", default=["PyPI", "npm", "Maven"])
+    p_db.add_argument("--ecosystems", nargs="+", default=["PyPI", "npm", "Maven", "Go", "crates.io"])
     p_db.add_argument("--max-per-ecosystem", type=int, default=2500)
     p_db.add_argument("--out", default="data/offline_osv.json")
     p_db.add_argument("--dry-run", action="store_true")

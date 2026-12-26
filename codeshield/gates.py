@@ -49,7 +49,7 @@ def should_skip_path(rel_path: str) -> bool:
     if ".." in parts:
         return True
     name_low = parts[-1].lower()
-    if name_low.endswith((".min.js", ".min.css", ".map", ".d")):
+    if name_low.endswith((".min.js", ".min.css", "-min.js", "-min.css", ".map", ".d")):
         return True
     return False
 

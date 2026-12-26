@@ -51,8 +51,14 @@ _EXAMPLE_DIRS = {"example", "examples", "demo", "demos", "sample", "samples"}
 
 
 def _has_dir_segment(rel_path: str, names: set) -> bool:
-    parts = rel_path.replace("\\", "/").lower().split("/")[:-1]
-    return any(p in names for p in parts)
+    norm = rel_path.replace("\\", "/").lower()
+    parts = norm.split("/")[:-1]
+    if any(p in names for p in parts):
+        return True
+    # Also treat Maven standard integration-test tree `src/it/` as test code
+    if names is _TEST_DIRS and "src/it/" in f"/{norm}":
+        return True
+    return False
 
 
 def _is_inline_suppressed(code: str, line_no: int) -> bool:
@@ -141,7 +147,7 @@ def _run_rule_engine(code: str, rel_path: str) -> List[Dict[str, Any]]:
     ext = Path(rel_path).suffix.lower()
     # Skip prose/markup/CSS/notebook and IDE build-project XML files for code rules (secrets still run on all files!)
     if ext in {
-        ".md", ".rst", ".html", ".htm", ".css", ".ipynb",
+        ".md", ".rst", ".adoc", ".html", ".htm", ".css", ".ipynb",
         ".vcxproj", ".filters", ".vcproj", ".sln", ".qpg", ".props",
     }:
         return []

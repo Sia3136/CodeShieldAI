@@ -73,6 +73,9 @@ def rule_based_scan(code: str, filename: str = "snippet") -> List[Dict[str, Any]
     if _is_php_file(fname_lower):
         findings.extend(_scan_php(code))
 
+    if _is_rust_file(fname_lower):
+        findings.extend(_scan_rust(code))
+
     # Generic rules apply to ALL file types
     findings.extend(_scan_generic(code, fname_lower))
 
@@ -941,11 +944,23 @@ def _scan_php(code: str) -> List[Dict[str, Any]]:
 def _scan_java(code: str) -> List[Dict[str, Any]]:
     findings = []
     lines = code.splitlines()
+    tainted_sql_vars = set()
+    sql_kw = re.compile(r'\b(SELECT|INSERT|UPDATE|DELETE)\b', re.IGNORECASE)
+    sql_exec = re.compile(r'\.(executeQuery|executeUpdate|execute|createQuery|createNativeQuery)\s*\(\s*([^)]*)\)')
 
     for i, line in enumerate(lines, 1):
         stripped = line.strip()
         if not stripped or stripped.startswith("//") or stripped.startswith("/*"):
             continue
+
+        # Track Java variables holding dynamically concatenated/formatted SQL strings
+        m_var = re.match(r'(?:(?:final|var|String)\s+)+([A-Za-z_]\w*)\s*=\s*(.+)', stripped)
+        if m_var and sql_kw.search(m_var.group(2)) and ("+" in m_var.group(2) or "String.format" in m_var.group(2) or ".formatted(" in m_var.group(2)):
+            tainted_sql_vars.add(m_var.group(1))
+        m_append = re.match(r'([A-Za-z_]\w*)\.append\s*\((.+)\)', stripped)
+        if m_append and ("+" in m_append.group(2) or not re.match(r'^\s*["\'][^"\']*["\']\s*$', m_append.group(2))):
+            if m_append.group(1) in tainted_sql_vars or sql_kw.search(m_append.group(2)):
+                tainted_sql_vars.add(m_append.group(1))
 
         # Command Injection
         if "Runtime.getRuntime().exec" in line or "ProcessBuilder" in line:
@@ -971,13 +986,17 @@ def _scan_java(code: str) -> List[Dict[str, Any]]:
                 "Use JSON or other safe formats. Avoid native Java serialization for untrusted data."
             ))
 
-        # SQL Injection
-        if "statement.executeQuery" in line and ("+" in line or "append" in line):
-            if re.search(r'SELECT|INSERT|UPDATE|DELETE', line, re.IGNORECASE):
+        # SQL Injection (inline concat/format OR previously constructed tainted SQL var)
+        m_sql = sql_exec.search(line)
+        if m_sql:
+            arg = m_sql.group(2).strip()
+            inline_vuln = sql_kw.search(arg) and ("+" in arg or "append" in arg or "String.format" in arg)
+            var_name = re.sub(r'\.toString\s*\(\s*\)$', '', arg).strip()
+            if inline_vuln or var_name in tainted_sql_vars:
                 findings.append(_finding(
                     "CWE-89", "Java SQL Injection", "CRITICAL", i, stripped,
-                    "Building SQL queries with string concatenation is vulnerable to SQL injection.",
-                    "Use PreparedStatement with placeholders (?)."
+                    "Building SQL queries with string concatenation or formatting is vulnerable to SQL injection.",
+                    "Use PreparedStatement with `?` parameter placeholders."
                 ))
 
     return findings
@@ -990,18 +1009,29 @@ def _scan_java(code: str) -> List[Dict[str, Any]]:
 def _scan_go(code: str) -> List[Dict[str, Any]]:
     findings = []
     lines = code.splitlines()
+    tainted_sql_vars = set()
+    sql_kw = re.compile(r'\b(SELECT|INSERT|UPDATE|DELETE)\b', re.IGNORECASE)
 
     for i, line in enumerate(lines, 1):
         stripped = line.strip()
         if not stripped or stripped.startswith("//") or stripped.startswith("/*"):
             continue
 
+        # Track Go vars holding fmt.Sprintf / concatenated SQL queries (even multi-line)
+        m_assign = re.match(r'([A-Za-z_]\w*)\s*:?=\s*(fmt\.Sprintf\s*\(|.*)', stripped)
+        if m_assign:
+            var_name, rhs = m_assign.group(1), m_assign.group(2)
+            if "fmt.Sprintf" in rhs and sql_kw.search(stripped):
+                tainted_sql_vars.add(var_name)
+            elif sql_kw.search(rhs) and "+" in rhs:
+                tainted_sql_vars.add(var_name)
+
         # Command Injection
         if "exec.Command" in line or "os.StartProcess" in line:
             findings.append(_finding(
                 "CWE-78", "Go Command Injection", "CRITICAL", i, stripped,
                 "Executing external commands via os/exec is sensitive to input injection.",
-                "Pass arguments as a slice, never concatenate strings into the command."
+                "Pass arguments as a slice, never invoke `sh -c` or concatenate user strings into the command."
             ))
 
         # Unsafe usage
@@ -1012,14 +1042,124 @@ def _scan_go(code: str) -> List[Dict[str, Any]]:
                 "Avoid `unsafe` unless strictly necessary for performance or FFI."
             ))
 
-        # SQL Injection
-        if ".Query(" in line or ".Exec(" in line:
-            if "fmt.Sprintf" in line or '"+"' in line:
+        # SQL Injection (inline fmt.Sprintf/concat OR tracked tainted SQL variable)
+        m_db = re.search(r'\.(Query|QueryRow|Exec|QueryContext|ExecContext)\s*\(([^)]*)\)', line)
+        if m_db:
+            args = m_db.group(2).strip()
+            first_arg = args.split(",", 1)[0].strip()
+            inline_vuln = "fmt.Sprintf" in args or re.search(r'["`]\s*\+|\+\s*["`]', args)
+            if inline_vuln or first_arg in tainted_sql_vars:
                 findings.append(_finding(
                     "CWE-89", "Go SQL Injection", "CRITICAL", i, stripped,
-                    "Concatenating strings for SQL queries in Go allows injection.",
-                    "Use parameterized queries: `db.Query(\"SELECT... WHERE id=?\", id)`."
+                    "Concatenating or formatting strings for SQL queries in Go allows SQL injection.",
+                    "Use parameterized queries: `db.Query(\"SELECT ... WHERE id=?\", id)`."
                 ))
+
+        # XSS via non-literal template.HTML(...)
+        m_html = re.search(r'\btemplate\.HTML\s*\(([^)]+)\)', line)
+        if m_html:
+            arg = m_html.group(1).strip()
+            # Skip purely static string literals like template.HTML("<p>ok</p>")
+            is_literal = bool(re.match(r'^["`][^"`]*["`]$', arg)) and "%" not in arg
+            if not is_literal:
+                findings.append(_finding(
+                    "CWE-79", "Go XSS via template.HTML()", "HIGH", i, stripped,
+                    "Converting dynamic values to `template.HTML` disables Go's contextual auto-escaping.",
+                    "Pass untrusted values directly into `html/template` without wrapping in `template.HTML`."
+                ))
+
+        # Weak TLS verification
+        if re.search(r'InsecureSkipVerify\s*:\s*true', line):
+            findings.append(_finding(
+                "CWE-295", "Go TLS Certificate Verification Disabled", "HIGH", i, stripped,
+                "Setting `InsecureSkipVerify: true` allows man-in-the-middle attacks.",
+                "Remove `InsecureSkipVerify: true` and configure proper CA certificates."
+            ))
+
+        # Weak Crypto
+        if re.search(r'\b(md5|sha1)\.(New|Sum)\s*\(', line):
+            findings.append(_finding(
+                "CWE-327", "Weak Cryptographic Hash (MD5/SHA1)", "MEDIUM", i, stripped,
+                "MD5 and SHA-1 are collision-prone and unsuitable for security or password hashing.",
+                "Use SHA-256/SHA-512 for integrity or bcrypt/argon2 for passwords."
+            ))
+
+        # Path traversal in ServeFile / os.Open with request input
+        if re.search(r'(http\.ServeFile|os\.Open|ioutil\.ReadFile|os\.ReadFile)\s*\(', line):
+            if re.search(r'(r\.FormValue|r\.URL|r\.Query|ps\.ByName|mux\.Vars)', line):
+                findings.append(_finding(
+                    "CWE-22", "Go Path Traversal", "HIGH", i, stripped,
+                    "Opening or serving files using HTTP request parameters enables arbitrary file read.",
+                    "Use `filepath.Clean` + validate resolved path stays within the allowed base directory."
+                ))
+
+    return findings
+
+
+# ---------------------------------------------------------------------------
+# Rust Scanner
+# ---------------------------------------------------------------------------
+
+def _scan_rust(code: str) -> List[Dict[str, Any]]:
+    findings = []
+    lines = code.splitlines()
+    in_unsafe = False
+    unsafe_depth = 0
+
+    for i, line in enumerate(lines, 1):
+        stripped = line.strip()
+        if not stripped or stripped.startswith("//") or stripped.startswith("/*"):
+            continue
+
+        if re.search(r'\bunsafe\s*\{', line):
+            in_unsafe = True
+            unsafe_depth = line.count("{") - line.count("}")
+        elif in_unsafe:
+            unsafe_depth += line.count("{") - line.count("}")
+            if unsafe_depth <= 0:
+                in_unsafe = False
+
+        # High-risk memory-safety operations inside unsafe blocks
+        if in_unsafe or "unsafe " in line:
+            if re.search(r'\b(mem::transmute|transmute::|from_raw_parts|from_raw_parts_mut|set_len|get_unchecked)\b', line):
+                findings.append(_finding(
+                    "CWE-787", "Rust High-Risk Unsafe Operation", "HIGH", i, stripped,
+                    "Functions like `transmute`, `from_raw_parts`, `set_len`, or `get_unchecked` can cause UB or memory corruption.",
+                    "Verify length/alignment invariants explicitly or replace with safe Rust abstractions."
+                ))
+
+        # Command injection via shell wrapper
+        if "Command::new(" in line and re.search(r'["\'](sh|bash|cmd|powershell)["\']', line):
+            findings.append(_finding(
+                "CWE-78", "Rust Command Injection via Shell", "CRITICAL", i, stripped,
+                "Invoking a shell interpreter via `std::process::Command` exposes arguments to injection.",
+                "Invoke the target binary directly and pass each argument via `.arg(...)`."
+            ))
+
+        # SQL injection via format! inside sqlx/rusqlite/diesel query
+        if re.search(r'(sqlx::query|execute\s*\(|prepare\s*\()', line) and "format!" in line:
+            if re.search(r'\b(SELECT|INSERT|UPDATE|DELETE)\b', line, re.IGNORECASE):
+                findings.append(_finding(
+                    "CWE-89", "Rust SQL Injection via format!", "CRITICAL", i, stripped,
+                    "Formatting user input directly into SQL queries enables SQL injection.",
+                    "Use bound parameters (`.bind(...)` in sqlx or `params![...]` in rusqlite)."
+                ))
+
+        # TLS verification disabled (reqwest / native-tls / rustls)
+        if re.search(r'danger_accept_invalid_certs\s*\(\s*true\s*\)', line):
+            findings.append(_finding(
+                "CWE-295", "Rust TLS Certificate Verification Disabled", "HIGH", i, stripped,
+                "`danger_accept_invalid_certs(true)` disables TLS certificate checks, enabling MITM attacks.",
+                "Remove `danger_accept_invalid_certs(true)` and trust valid CA certificates."
+            ))
+
+        # Weak crypto
+        if re.search(r'\b(Md5::new|Sha1::new|md5::compute)\b', line):
+            findings.append(_finding(
+                "CWE-327", "Weak Cryptographic Hash (MD5/SHA1)", "MEDIUM", i, stripped,
+                "MD5 and SHA-1 are vulnerable to collision attacks.",
+                "Use `sha2::Sha256`/`Sha512` or `argon2` for passwords."
+            ))
 
     return findings
 
@@ -1115,17 +1255,31 @@ def _scan_generic(code: str, fname: str) -> List[Dict[str, Any]]:
                 "Always verify JWT signatures. Remove `verify=False` / `algorithms=['none']`."
             ))
 
-        # --- Hardcoded secrets (improved regex) ---
+        # --- Hardcoded secrets (tightened regex to cut token/URL/regex FPs) ---
         secret_pattern = re.compile(
-            r'(password|passwd|api_key|apikey|secret|token|access_key|private_key|auth_token|client_secret)'
+            r'\b(password|passwd|api_key|apikey|secret|token|access_key|private_key|auth_token|client_secret)'
             r'\s*[=:]\s*["\']([^"\']{6,})["\']',
             re.IGNORECASE
         )
-        if secret_pattern.search(stripped):
-            match = secret_pattern.search(stripped)
-            key_name = match.group(1)
-            # Avoid flagging environment variable lookups, SQL queries, or template placeholders
-            if not re.search(r'(os\.getenv|os\.environ|process\.env|getenv|env\[|ENV\[|config\[|settings\.|SELECT\s+.*FROM|WHERE\s+|\{\{)', stripped, re.IGNORECASE):
+        match = secret_pattern.search(stripped)
+        if match:
+            key_name, val = match.group(1), match.group(2).strip()
+            val_low = val.lower()
+            is_noise = (
+                key_name.lower() == "token" and (
+                    "/" in stripped and ".replace(" in stripped
+                    or val_low in {"token", "tokens", "bearer", "bearer ", "string", "object", "number", "boolean", "undefined"}
+                    or val_low.endswith("=")
+                    or val_low.startswith(("http://", "https://", "/", "?", "&"))
+                    or re.fullmatch(r'[a-z0-9_.\- ]+', val_low) and len(val_low) < 12 and " " in val_low
+                )
+            ) or (
+                val_low in {"password", "secret", "changeme", "example", "placeholder", "your_api_key", "none", "null", "true", "false"}
+            ) or re.search(
+                r'(os\.getenv|os\.environ|process\.env|getenv|env\[|ENV\[|config\[|settings\.|SELECT\s+.*FROM|WHERE\s+|\{\{|\.replace\s*\(\s*/|new\s+RegExp|URLSearchParams)',
+                stripped, re.IGNORECASE
+            )
+            if not is_noise:
                 findings.append(_finding(
                     "CWE-312", f"Hardcoded Secret: {key_name}", "HIGH", i, stripped,
                     f"A hardcoded `{key_name}` was detected in source code. "
@@ -1258,8 +1412,11 @@ def _is_go_file(fname: str) -> bool:
 def _is_php_file(fname: str) -> bool:
     return fname.endswith(".php")
 
+def _is_rust_file(fname: str) -> bool:
+    return fname.endswith(".rs")
+
 def _is_dependency_file(fname: str) -> bool:
-    return fname in ["requirements.txt", "package.json", "gemfile", "go.mod", "pom.xml"]
+    return fname in ["requirements.txt", "package.json", "gemfile", "go.mod", "pom.xml", "cargo.toml"]
 
 
 def _finding(

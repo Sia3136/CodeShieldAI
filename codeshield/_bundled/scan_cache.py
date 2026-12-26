@@ -60,17 +60,18 @@ class ScanCache:
 
 # Trigger keywords per rule category — skip regexes if no trigger keyword appears.
 RULE_KEYWORDS: Dict[str, Tuple[str, ...]] = {
-    "sql_injection": ("select", "insert", "update", "delete", "execute", "query", "sqlcommand"),
-    "command_injection": ("os.system", "subprocess", "popen", "exec", "shell_exec", "runtime.getruntime", "system("),
+    "sql_injection": ("select", "insert", "update", "delete", "execute", "query", "sqlcommand", "sqlx::", "rusqlite"),
+    "command_injection": ("os.system", "subprocess", "popen", "exec", "shell_exec", "runtime.getruntime", "processbuilder", "system(", "command::new"),
     "code_injection": ("eval(", "exec(", "assert(", "constantize", "literal_eval"),
     "deserialization": ("pickle", "yaml.load", "marshal", "binaryformatter", "objectinputstream", "joblib"),
     "buffer_overflow": ("strcpy", "strcat", "gets(", "sprintf", "scanf", "vsprintf", "wcscpy", "wcscat", "memcpy", "memmove"),
-    "memory_safety": ("malloc", "calloc", "realloc", "free("),
+    "memory_safety": ("malloc", "calloc", "realloc", "free(", "unsafe", "transmute", "from_raw_parts", "set_len", "get_unchecked"),
     "format_string": ("printf", "fprintf", "syslog"),
     "secrets": ("password", "passwd", "api_key", "apikey", "secret", "token", "private_key", "client_secret"),
     "jwt": ("jwt", "alg", "verify"),
     "xxe": ("xml", "minidom", "lxml", "domparser", "documentbuilder", "saxparser"),
-    "ssrf": ("fetch(", "requests.", "urllib", "http.get", "axios"),
+    "ssrf": ("fetch(", "requests.", "urllib", "http.get", "axios", "http.newrequest"),
+    "xss_tls": ("template.html", "insecureskipverify", "danger_accept_invalid_certs", "md5", "sha1"),
     "path_traversal": ("../", "..\\"),
     "iac_k8s": ("privileged", "hostnetwork", "hostpid", "hostipc", "docker.sock", "runasuser", "allowprivilegeescalation"),
 }

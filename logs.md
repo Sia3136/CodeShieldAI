@@ -430,3 +430,18 @@ Running log of what was built, measured, and discovered in each version.
   - `spring-petclinic` (safe Java, `11/203` candidates = `94.6%` skipped): **`8/203` warned (`3.9%` FPR), `4/203` strict (`2.0%` FPR)** — `6` of `8` warnings were in `src/test/`.
   - `WebGoat` `src/it/` (`12` sampled): `11/12` warned, `10/12` strict (`0.7680`–`0.9926`).
   - `WebGoat` `src/main/` (`10` `jwt` lesson controllers): **`10/10` warned (`100%`), `9/10` strict (`90%`, `0.7442`–`0.9866`)** — honest caveat: `JWTQuiz.answer` (`0.9253`) & `JWTDecodeEndpoint.decode` (`0.8784`) also scored high (auth/JWT keyword sensitivity).
+
+---
+
+## v4.2 — Go/Rust Rules, Java SQLi, Tightened `CWE-312` & Gate Fixes (DONE)
+- **Code changes:**
+  - `backend/hybrid_detection.py` (+ synced `codeshield/_bundled/hybrid_detection.py`): added `_scan_rust()` + `_is_rust_file()`, upgraded `_scan_go()` (tracked `fmt.Sprintf`/concat SQLi, non-literal `template.HTML`, `InsecureSkipVerify`, MD5/SHA-1, path traversal), upgraded `_scan_java()` (inline + tracked SQLi across JDBC/JPA), tightened `CWE-312` secret regex (regex literals, `URLSearchParams`, placeholders).
+  - `codeshield/gates.py`, `codeshield/scanner.py`, `ml/scan_cache.py`, `codeshield/cli.py`: added `-min.js`/`-min.css`, `.adoc` skip, Maven `src/it/` under `--skip-tests`, Rust/Go keyword gates, and `Go`/`crates.io` defaults in `update-db`.
+  - Added `codeshield/tests/test_v4_2_lang_rules.py` to `.github/workflows/codeshield-tests.yml`. **All 6 offline test suites PASS.**
+- **Before → After real-repo benchmark (`task-1455`):**
+  - `0c34/govwa` (vuln Go): **`WARN (1 jquery-min FP) → BLOCK (13 real Go hits, 2.44s)`** (`2` `CWE-89`, `8` `CWE-79`, `3` `CWE-327`; `0` FP on `Prepare`).
+  - `WebGoat/WebGoat` (`--skip-tests`): **`334 → 256` (`-23%`)**, `CWE-312: 258 → 193`, `CWE-22: 16 → 8 (-50%)`, **`Java CWE-89: 0 → 2`**.
+  - `tokio-rs/mini-redis` (safe Rust): **`PASS`, `0` hits** (`0.89s`).
+  - `spring-petclinic` (safe Java): **`0` rule/secret FPs** (`13` live `offline-osv` warnings in `pom.xml`/`build.gradle`).
+  - `pallets/flask` (safe Python): **`0` rule/secret FPs** (`1` `LOW` CLI env-var open + `9` live `offline-osv`).
+  - `expressjs/express` (`--skip-tests --skip-examples`): **`PASS`, `0` hits** | `Vulnerable-Flask-App`: **`BLOCK`, `19` hits (`0.63s`)** | `DVWA`: **`BLOCK`, `48 → 47` hits**.
