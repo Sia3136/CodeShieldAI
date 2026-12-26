@@ -1,6 +1,32 @@
 # Changelog & Release Notes
 
-All notable releases of **CodeShieldAI** are documented here. Each release section is ready to publish directly as a GitHub Release on its existing Git tag (`v1.0.0`, `v2.8.0`, `v3.1.0`).
+All notable releases of **CodeShieldAI** are documented here. GitHub Releases are published at each complete major version (`v1.0.0`, `v2.8.0`, `v3.4.0`).
+
+---
+
+## CodeShield v4.2 (In Development — Unreleased)
+**Date:** 2026-12-26 · **Commits:** `2676aff` + `v4.2.1`
+
+- **Go & Rust rules + Java SQLi (`backend/hybrid_detection.py`):**
+  - Added `_scan_rust()` (`unsafe` high-risk ops, shell `Command::new`, `sqlx::query format!`, TLS bypass, MD5/SHA-1); `tokio-rs/mini-redis`: `0` code/secret FPs.
+  - Upgraded `_scan_go()` (tracked `fmt.Sprintf`/concat SQLi, non-literal `template.HTML` w/ escaped-quote fix, TLS bypass, MD5/SHA-1, path traversal); `0c34/govwa`: `WARN (1 FP) → BLOCK (13 real hits: 2 CWE-89, 6 CWE-79, 3 CWE-327, 2 live Go OSV)`.
+  - Upgraded `_scan_java()` (inline + tracked JDBC/JPA SQLi); `WebGoat` Java `CWE-89`: `0 → 2`.
+- **Gate & noise fixes:**
+  - Tightened `CWE-312` secret regex (regex literals, `URLSearchParams`, quoted `append("Token: ")`, Ace Editor token types) + skipped `static/js/libs/`, `.adoc`, `-min.js`/`-min.css`, and Maven `src/it/` under `--skip-tests`.
+  - **`WebGoat/WebGoat` (`--skip-tests`):** **`334 → 58` (`-82.6%`)**, `CWE-312: 258 → 4` (`-98.4%`).
+- **Git history secret scanning:** added `codeshield scan --history [--max-commits N]` to catch secrets leaked in previous commits (even if later deleted or bypassed with `--no-verify`), always redacted.
+- **5-ecosystem offline OSV:** added `Go` and `crates.io` to default `codeshield update-db` ecosystems (`data/offline_osv.json`: `9.58 MB` across `PyPI`, `npm`, `Maven`, `Go`, `crates.io`).
+- **CI:** added `codeshield/tests/test_v4_2_lang_rules.py` (**6/6 offline suites PASS**).
+
+---
+
+## CodeShield v4.1 (Completed Milestone — Unreleased)
+**Date:** 2026-12-25 · **Commits:** `4c2a038`, `fa96019`, `1deb315`, `fecb24b`, `226461c`, `21b789d`, `1d1212f`, `ccb3c99`
+
+- **Bug & schema fixes:** unified nested `ecosystems` offline OSV schema (`deps.py` ↔ `update_offline_osv.py`), added `.tar`/`.tgz`/`.gz` `inspect_tar_safe()`, fixed `merge_and_export_onnx.py` metadata + `--skip-fp32-after-quant` deletion bug, added inline `# codeshield: ignore` / `// codeshield: ignore`.
+- **Real-repo FP tuning:** `express` (`60 → 0` w/ skip flags), `vulnerable-node` (`24 → 23`), `DVWA` (`94 → 47`), `cJSON` (`26` literal `strcpy` → `MEDIUM`), `flask` (`HIGH → LOW`), `zlib v1.2.11` (`649 → 96`, VS XML skipped), `OWASP/juice-shop` (`393 → 102`, `2` real Zip-Slip zips), `OWASP/wrongsecrets` (`143` hits, `15` live OSV), `fastapi` (`4` warnings, `0` false `BLOCK`s), `Vulnerable-Flask-App` (`19` hits, `0.72s`).
+- **Java ONNX & AST live offline:** installed `tree-sitter-java` (method/constructor parsing), exported & verified `models/qwen_v3_2_java_onnx/` (`2,412.3 MB`, `safe=0.0597` vs `vuln=0.8558`, `petclinic` `3.9%` warn / `2.0%` strict, `WebGoat src/main/` `jwt` `10/10` warn / `9/10` strict), fixed relative import in `windowing.py`.
+- **Automation, web app & standalone wheel:** non-blocking `codeshield init` (`pre-commit` default, `--with-push-ml` opt-in), `--file` (`30ms`), `--smart-ml` (`64.8%–94.6%` skipped), `vscode-extension/`, unified `backend/app.py` (`/scan`, `/scan/compare`, `/models/benchmarks`, `/scan/repository` — zero-stub PASS), `frontend/` comparison UI (`vite build` PASS), standalone wheel (`codeshield/_bundled/`, verified outside repo), `download-models`/`update-db`, and `~7.1 GB` repo/Downloads cleanup.
 
 ---
 

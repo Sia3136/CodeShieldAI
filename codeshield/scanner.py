@@ -87,6 +87,53 @@ def _git_bytes(args: List[str], cwd: Path) -> bytes:
     return proc.stdout
 
 
+def scan_git_history_secrets(repo_root: Path, max_commits: int = 100) -> Dict[str, Any]:
+    """
+    Scan added lines across the last `max_commits` Git commits for leaked secrets
+    (catches leaks from previous pushes or bypassed `--no-verify` commits, even if
+    deleted in a later commit!). Values are ALWAYS redacted.
+    """
+    t0 = time.perf_counter()
+    raw = _git_stdout(
+        ["log", f"-n{max_commits}", "--format=@@@%h %s", "-p", "--no-color", "--unified=0"],
+        cwd=repo_root,
+    )
+    findings: List[Dict[str, Any]] = []
+    seen = set()
+    cur_commit = ""
+    cur_file = ""
+    commits_seen = 0
+    for line in raw.splitlines():
+        if line.startswith("@@@"):
+            cur_commit = line[3:].strip()[:80]
+            commits_seen += 1
+            cur_file = ""
+            continue
+        if line.startswith("+++ b/"):
+            cur_file = line[6:].strip()
+            continue
+        if line.startswith("+") and not line.startswith("+++") and cur_file and not should_skip_path(cur_file):
+            added = line[1:]
+            for h in scan_secrets_in_text(added, cur_file):
+                key = (cur_file, h.get("rule_id", ""), h.get("snippet", ""))
+                if key in seen:
+                    continue
+                seen.add(key)
+                h["message"] = f"Previously committed in `{cur_commit}`: {h['message']} (Rotate credential AND rewrite history!)"
+                h["source"] = "git-history-secret"
+                h["fingerprint"] = finding_fingerprint(h)
+                findings.append(h)
+    return {
+        "mode": "history",
+        "decision": decide_action(findings),
+        "files_scanned": commits_seen,
+        "findings": findings,
+        "suppressed_count": 0,
+        "unscanned": [],
+        "duration_s": round(time.perf_counter() - t0, 3),
+    }
+
+
 def collect_staged_targets(repo_root: Path) -> List[Tuple[str, bytes]]:
     """Read STAGED Git blobs (`git show :path`), NOT just files on disk."""
     out = _git_stdout(["diff", "--cached", "--name-only", "--diff-filter=ACMR"], cwd=repo_root)

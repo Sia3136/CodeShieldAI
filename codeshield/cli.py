@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 from .reports import format_json, format_pdf_bytes, format_sarif, format_terminal
-from .scanner import run_scan
+from .scanner import run_scan, scan_git_history_secrets
 from .store import LocalStore
 
 PRE_COMMIT_HOOK = """#!/bin/sh
@@ -59,46 +59,53 @@ def cmd_init(repo_root: Path, with_push_ml: bool = False) -> int:
 
 
 def cmd_scan(args: argparse.Namespace) -> int:
-    if args.staged:
-        mode = "staged"
-    elif args.range:
-        mode = "range"
-    elif args.file:
-        mode = "file"
-    else:
-        mode = "all"
-
-    targets_override = None
-    if mode == "file":
-        fp = Path(args.file).resolve()
-        if not fp.exists():
-            print(f"Error: File does not exist: {fp}", file=sys.stderr)
-            return 2
-        repo_root = Path(args.repo).resolve()
+    if args.history:
         try:
-            rel = str(fp.relative_to(repo_root)).replace("\\", "/")
-        except ValueError:
-            rel = fp.name
-        targets_override = [(rel, fp.read_bytes())]
+            result = scan_git_history_secrets(Path(args.repo).resolve(), max_commits=args.max_commits)
+        except (FileNotFoundError, RuntimeError) as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 2
+    else:
+        if args.staged:
+            mode = "staged"
+        elif args.range:
+            mode = "range"
+        elif args.file:
+            mode = "file"
+        else:
+            mode = "all"
 
-    try:
-        result = run_scan(
-            mode=mode,
-            repo_root=Path(args.repo),
-            rev_range=args.range,
-            use_model=args.use_model,
-            smart_ml=args.smart_ml,
-            skip_tests=args.skip_tests,
-            skip_examples=args.skip_examples,
-            model_dir=Path(args.model_dir),
-            db_path=Path(args.db),
-            time_limit_s=args.timeout,
-            strict_threshold=args.strict,
-            targets_override=targets_override,
-        )
-    except (FileNotFoundError, ValueError, RuntimeError) as exc:
-        print(f"Error: {exc}", file=sys.stderr)
-        return 2
+        targets_override = None
+        if mode == "file":
+            fp = Path(args.file).resolve()
+            if not fp.exists():
+                print(f"Error: File does not exist: {fp}", file=sys.stderr)
+                return 2
+            repo_root = Path(args.repo).resolve()
+            try:
+                rel = str(fp.relative_to(repo_root)).replace("\\", "/")
+            except ValueError:
+                rel = fp.name
+            targets_override = [(rel, fp.read_bytes())]
+
+        try:
+            result = run_scan(
+                mode=mode,
+                repo_root=Path(args.repo),
+                rev_range=args.range,
+                use_model=args.use_model,
+                smart_ml=args.smart_ml,
+                skip_tests=args.skip_tests,
+                skip_examples=args.skip_examples,
+                model_dir=Path(args.model_dir),
+                db_path=Path(args.db),
+                time_limit_s=args.timeout,
+                strict_threshold=args.strict,
+                targets_override=targets_override,
+            )
+        except (FileNotFoundError, ValueError, RuntimeError) as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 2
 
     if args.format == "pdf":
         out_path = Path(args.out or "codeshield_report.pdf")
@@ -239,7 +246,9 @@ def main() -> None:
     grp.add_argument("--staged", action="store_true", help="Scan staged Git blobs (pre-commit).")
     grp.add_argument("--range", type=str, help="Scan changed files in <base>..<head> (CI / pre-push).")
     grp.add_argument("--file", type=str, help="Scan a single file (fast mode for VS Code on-save).")
+    grp.add_argument("--history", action="store_true", help="Scan previous Git commits for leaked secrets (redacted).")
     grp.add_argument("--all", action="store_true", help="Full repository scan.")
+    p_scan.add_argument("--max-commits", type=int, default=100, help="Commit limit for --history secret scan.")
     p_scan.add_argument("--repo", default=".")
     p_scan.add_argument("--use-model", action="store_true", help="Enable offline ONNX MatMulNBits INT8 model.")
     p_scan.add_argument("--smart-ml", action="store_true", help="2-stage funnel: run ML only on risk-gated candidate functions.")

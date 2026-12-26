@@ -46,6 +46,10 @@ def should_skip_path(rel_path: str) -> bool:
     parts = norm.split("/")
     if any(p in SKIP_DIRS for p in parts[:-1]):
         return True
+    # Skip vendored static JS libraries (e.g. static/js/libs/ace.js)
+    norm_low = f"/{norm.lower()}"
+    if any(seg in norm_low for seg in ("/static/js/libs/", "/public/js/libs/", "/assets/vendor/")):
+        return True
     if ".." in parts:
         return True
     name_low = parts[-1].lower()

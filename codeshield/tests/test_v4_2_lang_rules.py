@@ -112,7 +112,33 @@ def test_gates_and_cwe312_noise():
     assert not any(h["cwe_id"] == "CWE-312" for h in _scan_generic("x.replace(/token=.*/, 'token=' + tok);", "a.js"))
     assert not any(h["cwe_id"] == "CWE-312" for h in _scan_generic("body: new URLSearchParams({ username: 'u', password: 'abc' })", "a.js"))
     assert any(h["cwe_id"] == "CWE-312" for h in _scan_generic('const api_key = "sk_live_9876543210abcdef";', "a.js"))
-    print("[PASS] -min.js, .adoc, Maven src/it/, and tightened CWE-312 noise checks passed")
+    assert not any(h["cwe_id"] == "CWE-312" for h in _scan_generic('debug.append("Token: ").append("\\n");', "A.java"))
+    assert not any(h["cwe_id"] == "CWE-312" for h in _scan_generic('token : "comment.doc",', "mode.js"))
+    assert should_skip_path("src/main/resources/webgoat/static/js/libs/ace.js") is True
+    assert not any(h["cwe_id"] == "CWE-79" for h in _scan_go('data["m"] = template.HTML("<div class=\\"alert\\">ok</div>")'))
+    print("[PASS] -min.js, .adoc, Maven src/it/, static libs, template.HTML escapes & tightened CWE-312 passed")
+
+
+def test_git_history_secret_scan():
+    import subprocess
+    from codeshield.scanner import scan_git_history_secrets
+    with tempfile.TemporaryDirectory() as td:
+        repo = Path(td)
+        subprocess.run(["git", "init", "-q"], cwd=str(repo), check=True)
+        subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=str(repo), check=True)
+        subprocess.run(["git", "config", "user.name", "Tester"], cwd=str(repo), check=True)
+        fake_key = "AKIA" + "IOSFODNN7EXAMPLE"
+        (repo / "cfg.py").write_text(f'AWS_KEY = "{fake_key}"\n', encoding="utf-8")
+        subprocess.run(["git", "add", "cfg.py"], cwd=str(repo), check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "leak"], cwd=str(repo), check=True)
+        # Delete the secret in a later commit — --history MUST still catch it!
+        (repo / "cfg.py").write_text("# removed\n", encoding="utf-8")
+        subprocess.run(["git", "add", "cfg.py"], cwd=str(repo), check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "remove leak"], cwd=str(repo), check=True)
+        res = scan_git_history_secrets(repo, max_commits=10)
+        assert res["decision"] == "BLOCK" and len(res["findings"]) >= 1, res
+        assert fake_key not in str(res["findings"]), "Secret must be redacted!"
+    print("[PASS] `codeshield scan --history` catches deleted secret leaks from earlier commits (redacted)")
 
 
 if __name__ == "__main__":
@@ -120,4 +146,5 @@ if __name__ == "__main__":
     test_rust_rules()
     test_java_sqli_rules()
     test_gates_and_cwe312_noise()
+    test_git_history_secret_scan()
     print("\nALL v4.2 LANGUAGE RULE TESTS PASSED!")

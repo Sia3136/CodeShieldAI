@@ -28,9 +28,9 @@ This document records **every real limitation, false positive, false negative, d
 | **`digininja/DVWA`** | Vuln PHP | `BLOCK` | 240 | **`94 → 47` (`-50%`)** | `12.20s` | **`0` static DDL `CWE-89` FPs**; `CWE-312` noise reduced (`4 → 3`) |
 | **`spring-projects/spring-petclinic`** | **Safe Java Spring Boot** | **`WARN`** (OSV) | 123 | **`0`** rules / **`13` live `offline-osv`** | `4.18s` | Spotless on code rules (`0` FPs); live Java ONNX: `3.9%` warn / `2.0%` strict across `203` methods (`6/8` warns in `src/test/`) |
 | **`OWASP/wrongsecrets`** | Vuln Java + IaC | **`BLOCK`** | 2,308 | `143` (`BLOCK=42, WARN=101`) | `44.09s` | `30` secrets (`CWE-798`), `97` rules, **`15` live `offline-osv`**, `1` `python-taint` |
-| **`WebGoat/WebGoat`** | Vuln Java | **`BLOCK`** | 1,307* | **`334 → 256` (`-23%`)** (`BLOCK=13, WARN=243`) | `44.58s`* | **`31` live `offline-osv`**, `11` `CWE-611`, `8` `CWE-22` (`-50%`), `4` `CWE-78`, **`Java CWE-89: 0 → 2`**; `src/it/` & `.adoc` skipped; `CWE-312: 258 → 193` (remaining JS noise) |
-| **`0c34/govwa`** | **Vuln Go** | **`BLOCK`** | 52 | **`1 → 13` real Go hits** (`BLOCK=2, WARN=11`) | **`2.44s`** | **Fixed in `v4.2`:** `2` `CWE-89` SQLi (`0` FP on `Prepare`), `8` `CWE-79` `template.HTML`, `3` `CWE-327` MD5/SHA-1; **`0` `-min.js` FPs** |
-| **`tokio-rs/mini-redis`** | **Safe Rust** | **`PASS`** | 34 | **`0`** | `0.89s` | Clean even with `_scan_rust` active (`0` FPs) |
+| **`WebGoat/WebGoat`** | Vuln Java | **`BLOCK`** | 1,301* | **`334 → 58` (`-82.6%`)** (`BLOCK=13, WARN=45`) | `32.35s`* | **`CWE-312: 258 → 4` (`-98.4%`)**, `31` live `offline-osv`, `8` `CWE-22`, `6` `CWE-798`, `4` `CWE-78`, **`Java CWE-89: 0 → 2`** |
+| **`0c34/govwa`** | **Vuln Go** | **`BLOCK`** | 52 | **`1 → 13` real hits** (`BLOCK=2, WARN=11`) | `4.37s` | `2` `CWE-89` (`0` FP on `Prepare`), **`6` `CWE-79` (`8 → 6`)**, `3` `CWE-327`, **`2` live `Go` `offline-osv`**, `0` `-min.js` FPs |
+| **`tokio-rs/mini-redis`** | **Safe Rust** | **`WARN`** (OSV) | 34 | **`0`** rules / **`6` live `crates.io` OSV** | `1.04s` | Clean on Rust code rules (`0` FPs) + catches real Cargo CVEs |
 
 _(`*` = `--skip-tests` / `--skip-examples` used. `logicalhacking/DVJA` returned HTTP 404.)_
 
@@ -68,16 +68,15 @@ _(`*` = `--skip-tests` / `--skip-examples` used. `logicalhacking/DVJA` returned 
 
 ---
 
-## 3. Remaining Gaps & False Positives (Post-`v4.2`)
+## 3. Remaining Gaps & False Positives (Post-`v4.2.1`)
 
-### Still Open After `v4.2`
-1. **Remaining `CWE-312` `token`/`Token` noise in `WebGoat` JS (`193` hits):** Mostly frontend JS constants/UI strings rather than regexes — consider entropy/length gating or scoping generic `token` rules to config/backend files.
-2. **Rust AST & live `crates.io` snapshot:** `_scan_rust` rules are live and `crates.io`/`Go` are now defaults in `codeshield update-db`, but `tree-sitter-rust` method parsing & a refreshed `offline_osv.json` with `crates.io`/`Go` dumps are still queued.
-3. **Go cross-file taint:** `_scan_go` handles inline + intra-file tracked SQL vars, `template.HTML`, `exec.Command`, TLS, MD5/SHA-1, and path traversal, but does not trace taint across Go packages/files yet.
-4. **Java `CWE-89` multi-file / ORM patterns:** Caught `2` real hits in `WebGoat`, but Hibernate/Spring `@Query` + helper-built SQL flows need deeper taint.
-5. **Variable-source C89 pre-sized `strcpy`/`sprintf` (`cJSON`):** Still produces `44` `BLOCK` hits because line regex cannot prove `cJSON` pre-calculated buffer sizes.
-6. **Test/example files scanned by default:** `--skip-tests --skip-examples` cuts `express` `60 → 0`, `axios` `92 → 11`, and `juice-shop` `393 → 102`; consider making `--skip-tests` default ON (or downgrading test hits to `WARN`).
-7. **Go `template.HTML` static-multiline check (`govwa` `user.go:70,76`):** Escaped-quote string literals `template.HTML("<div class=\"alert\">...")` bypassed the simple literal check — refine regex to handle `\"` inside string literals.
+### Still Open After `v4.2.1`
+1. **Rust & Go AST parsing:** `_scan_rust` / `_scan_go` rules + live `crates.io` / `Go` OSV dumps (`9.58 MB`) are active, but `tree-sitter-rust` / `tree-sitter-go` function parsing is still queued.
+2. **Go cross-file taint:** `_scan_go` handles intra-file tracked SQL vars, `template.HTML`, `exec.Command`, TLS, MD5/SHA-1, and path traversal, but does not trace taint across Go packages/files yet.
+3. **Java `CWE-89` multi-file / ORM patterns:** Caught `2` real hits in `WebGoat`, but Hibernate/Spring `@Query` + helper-built SQL flows need deeper taint.
+4. **Variable-source C89 pre-sized `strcpy`/`sprintf` (`cJSON`):** Still produces `44` `BLOCK` hits because line regex cannot prove `cJSON` pre-calculated buffer sizes.
+5. **Test/example files scanned by default:** `--skip-tests --skip-examples` cuts `express` `60 → 0`, `axios` `92 → 11`, and `juice-shop` `393 → 102`; consider making `--skip-tests` default ON (or downgrading test hits to `WARN`).
+6. **Past-push *vulnerability* (non-secret) auditing:** `codeshield scan --history` catches **leaked secrets** from earlier commits (even deleted ones), whereas older code vulnerabilities are found by `codeshield scan --all`.
 
 ### Missing Vulnerability Classes (Roadmap)
 - **Broken Access Control / IDOR (`CWE-639`, `CWE-862`)** — needs route/middleware auth awareness.
@@ -91,8 +90,12 @@ _(`*` = `--skip-tests` / `--skip-examples` used. `logicalhacking/DVJA` returned 
 
 ---
 
-## 4. Resolved Limitations (No Longer Open as of `v4.2`)
-- ~~Go blind spot (`govwa`)~~ → Fixed: `_scan_go` caught **`13` real Go vulns** (`2` `CWE-89`, `8` `CWE-79`, `3` `CWE-327`) with `0` FP on `Prepare`.
+## 4. Resolved Limitations (No Longer Open as of `v4.2.1`)
+- ~~No Git-history secret leak check~~ → Added `codeshield scan --history [--max-commits N]` (redacted, catches deleted leaks from earlier commits).
+- ~~`WebGoat` JS `token` / Ace Editor `CWE-312` noise (`258` hits)~~ → Down to **`4` real hits (`-98.4%`)**; total `WebGoat` hits **`334 → 58` (`-82.6%`)**.
+- ~~Go `template.HTML` escaped-quote literal FPs (`user.go:70,76`)~~ → Fixed (`CWE-79: 8 → 6`).
+- ~~Missing `Go` & `crates.io` in live `offline_osv.json`~~ → Refreshed `data/offline_osv.json` (**`9.58 MB`** across `PyPI`, `npm`, `Maven`, `Go`, `crates.io`); live hits verified on `govwa` (`2`) and `mini-redis` (`6`).
+- ~~Go blind spot (`govwa`)~~ → Fixed: `_scan_go` caught **`13` real hits** (`2` `CWE-89`, `6` `CWE-79`, `3` `CWE-327`, `2` live Go OSV) with `0` FP on `Prepare`.
 - ~~Missing Rust rules (`mini-redis`)~~ → Added `_scan_rust` (`unsafe` high-risk ops, shell `Command::new`, `sqlx::query format!`, TLS bypass, MD5/SHA-1); `mini-redis` stays `0` FPs (`PASS`).
 - ~~Zero Java `CWE-89` rule hits (`WebGoat`)~~ → Upgraded `_scan_java` with inline + tracked SQL var detection (`0 → 2` hits; `PreparedStatement` ignored).
 - ~~`.adoc`, Maven `src/it/`, and `-min.js`/`-min.css` gate gaps~~ → All fixed & tested in `test_v4_2_lang_rules.py`.

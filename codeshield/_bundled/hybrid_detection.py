@@ -1059,8 +1059,8 @@ def _scan_go(code: str) -> List[Dict[str, Any]]:
         m_html = re.search(r'\btemplate\.HTML\s*\(([^)]+)\)', line)
         if m_html:
             arg = m_html.group(1).strip()
-            # Skip purely static string literals like template.HTML("<p>ok</p>")
-            is_literal = bool(re.match(r'^["`][^"`]*["`]$', arg)) and "%" not in arg
+            # Skip purely static string literals (including escaped quotes like \"alert\")
+            is_literal = bool(re.match(r'^(?:"(?:\\.|[^"\\])*"|`[^`]*`)$', arg))
             if not is_literal:
                 findings.append(_finding(
                     "CWE-79", "Go XSS via template.HTML()", "HIGH", i, stripped,
@@ -1255,9 +1255,9 @@ def _scan_generic(code: str, fname: str) -> List[Dict[str, Any]]:
                 "Always verify JWT signatures. Remove `verify=False` / `algorithms=['none']`."
             ))
 
-        # --- Hardcoded secrets (tightened regex to cut token/URL/regex FPs) ---
+        # --- Hardcoded secrets (tightened regex to cut token/URL/regex/syntax-theme FPs) ---
         secret_pattern = re.compile(
-            r'\b(password|passwd|api_key|apikey|secret|token|access_key|private_key|auth_token|client_secret)'
+            r'(?<![\'"])\b(password|passwd|api_key|apikey|secret|token|access_key|private_key|auth_token|client_secret)'
             r'\s*[=:]\s*["\']([^"\']{6,})["\']',
             re.IGNORECASE
         )
@@ -1268,10 +1268,11 @@ def _scan_generic(code: str, fname: str) -> List[Dict[str, Any]]:
             is_noise = (
                 key_name.lower() == "token" and (
                     "/" in stripped and ".replace(" in stripped
-                    or val_low in {"token", "tokens", "bearer", "bearer ", "string", "object", "number", "boolean", "undefined"}
+                    or val_low in {"token", "tokens", "bearer", "bearer ", "string", "object", "number", "boolean", "undefined", "emptyline", "empty_line", "text"}
                     or val_low.endswith("=")
-                    or val_low.startswith(("http://", "https://", "/", "?", "&"))
-                    or re.fullmatch(r'[a-z0-9_.\- ]+', val_low) and len(val_low) < 12 and " " in val_low
+                    or val_low.startswith(("http://", "https://", "/", "?", "&", "comment.", "keyword.", "string.", "variable.", "support.", "entity.", "constant.", "meta.", "paren.", "punctuation.", "storage.", "markup.", "invalid."))
+                    or re.fullmatch(r'[a-z]+(?:\.[a-z_]+)+', val_low)
+                    or (re.fullmatch(r'[a-z0-9_.\- ]+', val_low) and len(val_low) < 12 and " " in val_low)
                 )
             ) or (
                 val_low in {"password", "secret", "changeme", "example", "placeholder", "your_api_key", "none", "null", "true", "false"}

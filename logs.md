@@ -445,3 +445,11 @@ Running log of what was built, measured, and discovered in each version.
   - `spring-petclinic` (safe Java): **`0` rule/secret FPs** (`13` live `offline-osv` warnings in `pom.xml`/`build.gradle`).
   - `pallets/flask` (safe Python): **`0` rule/secret FPs** (`1` `LOW` CLI env-var open + `9` live `offline-osv`).
   - `expressjs/express` (`--skip-tests --skip-examples`): **`PASS`, `0` hits** | `Vulnerable-Flask-App`: **`BLOCK`, `19` hits (`0.63s`)** | `DVWA`: **`BLOCK`, `48 → 47` hits**.
+
+---
+
+## v4.2.1 — Git History Secret Scan, 5-Eco OSV & Final `WebGoat`/`govwa` Noise Cleanup (DONE)
+- **Added `codeshield scan --history [--max-commits N]`** (`codeshield/scanner.py`, `codeshield/cli.py`): scans added lines in past commits for leaked secrets (redacted, catches deleted leaks bypassed with `--no-verify`).
+- **Fixed `govwa` escaped-quote `template.HTML` literals** (`CWE-79: 8 → 6`) and **Ace Editor / `append("Token: ")` `CWE-312` noise + `static/js/libs/` skip** (`WebGoat`: **`334 → 58`, `-82.6%`; `CWE-312: 258 → 4`, `-98.4%`**).
+- **Refreshed `data/offline_osv.json` (`9.58 MB`):** `PyPI` (`2,510`), `npm` (`2,504`), `Maven` (`2,501`), **`Go` (`2,500`)**, and **`crates.io` (`2,500`)** — live hits verified on `govwa` (`2` `Go` OSV) and `mini-redis` (`6` `crates.io` OSV).
+- **Docs synced:** updated `README.md` (`v2.8 → v4.2`), `CHANGELOG.md` (`v4.1` + `v4.2`), `docs/LIMITATIONS.md`, `logs.md`, and `plan.md`. **All 6 offline test suites PASS.**
