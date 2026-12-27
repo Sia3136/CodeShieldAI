@@ -1351,9 +1351,9 @@ def _scan_generic(code: str, fname: str) -> List[Dict[str, Any]]:
                         "Resolve and validate the canonical path. Ensure it starts with the expected base directory."
                     ))
 
-        # --- SSRF ---
+        # --- SSRF (skip ALL_CAPS constant URLs like GOOGLE_USERINFO_URL) ---
         if re.search(r'(fetch|requests\.get|requests\.post|urllib|http\.get|axios)\s*\(', stripped, re.IGNORECASE):
-            if re.search(r'(req\.|request\.|params\[|query\[|body\.|input|user)', stripped, re.IGNORECASE):
+            if re.search(r'(req\.|request\.|params\[|query\[|body\.|\binput\b|\buser_url\b|\buser_input\b|\btarget_url\b)', stripped, re.IGNORECASE):
                 findings.append(_finding(
                     "CWE-918", "Server-Side Request Forgery (SSRF)", "HIGH", i, stripped,
                     "Making HTTP requests to user-controlled URLs enables SSRF attacks, "

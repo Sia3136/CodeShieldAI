@@ -492,3 +492,8 @@ Running log of what was built, measured, and discovered in each version.
     - `tokio-rs/mini-redis`: **`Cargo.lock` caught `5` extra transitive Rust CVEs (`6 → 11`)**, `0` code/secret FPs (`0.95s`).
     - `adeyosemanputra/pygoat`: **`python-taint: 4 → 5`** (deep SSRF `CWE-918`) + **`75` live PyPI advisories**.
   - **All `9/9` offline test suites PASS.**
+- **Self-security audit & cleanup (`reports/self_security_audit.md`):**
+  - `--history` across `89` commits: **`0` real credentials leaked** (all 5 hits are intentional demo/test strings).
+  - Caught real transitive advisories in `frontend/package-lock.json` (`tar` `CRITICAL`, `axios`, `vite`, `dompurify`, `nanoid`, `yaml`, `picomatch`, `@babel/core`) and unpinned `numpy` in `pyproject.toml`.
+  - Fixed false `CWE-918` SSRF on `backend/google_auth.py:89,122` (`GOOGLE_USERINFO_URL` matched substring `"user"`).
+  - Archived completed `v3_2_*.ipynb` → `notebooks/archive/` and removed temp JSONs + `__pycache__/`.
