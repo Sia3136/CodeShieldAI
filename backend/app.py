@@ -83,8 +83,8 @@ MODEL_BENCHMARKS = {
         "note": "Python & JS Qwen adapters were rejected on OOD Zenodo checks (ROC-AUC 0.44 / 0.58) and are NOT served.",
     },
     "CodeShield-Rules": {
-        "dataset": "12+ real-world repos (offline rules + secrets + taint + OSV deps)",
-        "fpr_note": "Deterministic rules, redacted secrets, Python/JS cross-file taint, offline OSV ranges; 0 ML latency.",
+        "dataset": "19 real-world repos (offline rules + secrets + taint + 5-eco OSV deps)",
+        "fpr_note": "Deterministic rules, redacted secrets, Python/JS/Go cross-file taint, offline OSV ranges & lockfiles; 0 ML latency.",
     },
 }
 

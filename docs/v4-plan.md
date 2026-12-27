@@ -24,7 +24,7 @@ Targeted directly at the real issues verified in [LIMITATIONS.md](LIMITATIONS.md
 6. ✅ **CLI `os.environ.get` → `open()` (`flask`):** downgraded env-var opens to `LOW` (`flask`: `src/flask/cli.py:1021` `HIGH → LOW`).
 
 ## 4.1.3 — Java Method Parsing & Dependency Expansion *(Code & live OSV DONE; local Java ONNX pending Kaggle download)*
-1. ⏳ **Download exported `models/qwen_v3_2_java_onnx/`** locally and verify end-to-end Java `--use-model` scoring on a real Java repo (`spring-petclinic` + `OWASP/wrongsecrets`).
+1. ✅ **Downloaded & verified `models/qwen_v3_2_java_onnx/`** locally (`2,412.3 MB` `MatMulNBits` INT8) on `spring-petclinic` (`3.9%` warn / `2.0%` strict) and `WebGoat` `src/main/` `jwt` controllers (`10/10` warn / `9/10` strict).
 2. ✅ **Add `tree-sitter-java` support** to `ml/parser_treesitter.py` and method-level Java scoring in `codeshield/scanner.py` (exact line numbers).
 3. ✅ **Expand `codeshield/deps.py`:** parses `pyproject.toml`, `pom.xml`, `build.gradle(.kts)`, `go.mod`, `Cargo.toml`, `Gemfile`, and `composer.json` + OSV `affected[].ranges`/`versions` matching + mtime JSON cache.
 
@@ -39,7 +39,7 @@ Targeted directly at the real issues verified in [LIMITATIONS.md](LIMITATIONS.md
    - ✅ Wired `codeshield.scanner.run_scan` into `backend/app.py` (`/scan`, `/scan/compare`, `/models/benchmarks`, `/scan/repository`); **zero-stub runtime check PASS**.
    - ✅ Frontend `ModelSelector` + comparison table + `ModelComparisonChart`; **`vite build` PASS (`47.72s`, 0 errors)**.
 3. **Standalone packaging — ✅ DONE:**
-   - ✅ Bundled deterministic helpers + `thresholds.json` under `codeshield/_bundled/` (drift-guarded in CI); built `codeshield-3.4.0-py3-none-any.whl` and verified `run_scan()` outside the repo.
+   - ✅ Bundled deterministic helpers + `thresholds.json` under `codeshield/_bundled/` (drift-guarded in CI); built `codeshield-4.5.0-py3-none-any.whl` and verified `run_scan()` outside the repo.
    - ✅ Added `codeshield download-models` & `codeshield update-db` CLI commands.
 
 ## 4.1.5 — Future ML Track *(Separate GPU Session, Optional)*
@@ -50,14 +50,14 @@ Targeted directly at the real issues verified in [LIMITATIONS.md](LIMITATIONS.md
 
 ## 4.1.6 — Expanded Real-World Testing Matrix *(DONE — 15 real repos)*
 - ✅ **Vulnerable repos tested:** `digininja/DVWA` (`94→48`, `0` DDL FPs, `3.78s`), `OWASP/wrongsecrets` (`143` hits, `30` secrets, `15` live `offline-osv`), `OWASP/juice-shop` (`393→102` w/ `--skip-tests`, **`2` real `Zip-Slip` test zips**), `madler/zlib v1.2.11` (`649→96`, `CWE-22: 555→2`, `3.09s`).
-- ✅ **Safe/benign repos tested:** `fastapi/fastapi` (`4` warnings, `0` false `BLOCK`s), `axios/axios` (`92→11` w/ skip flags), `spring-projects/spring-petclinic` (`0` hits). *(Re-check `petclinic` once `qwen_v3_2_java_onnx` is downloaded.)*
+- ✅ **Safe/benign repos tested:** `fastapi/fastapi` (`4` warnings, `0` false `BLOCK`s), `axios/axios` (`92→11` w/ skip flags), `spring-projects/spring-petclinic` (`0` rule/secret FPs; Java ONNX `3.9%` warn / `2.0%` strict).
 - ✅ **2-stage `--smart-ml` skip rates:** `cJSON` `91.6%`, `zlib` `64.8%`, `spring-petclinic` `94.6%`, `OWASP/wrongsecrets` `85.0%`.
-- ✅ **End-to-end tool tests:** live `data/offline_osv.json` lookup, `.tar.gz`/`.zip` Zip-Slip gate, inline `# codeshield: ignore`, Java AST parsing, manifest parsers/ranges, standalone wheel outside repo, and all 5 CI test suites.
+- ✅ **End-to-end tool tests:** live `data/offline_osv.json` lookup, `.tar.gz`/`.zip` Zip-Slip gate, inline `# codeshield: ignore`, Java/Go/Rust AST parsing, manifest/lockfile parsers, standalone wheel outside repo, and all **9 CI test suites**.
 
 ---
 
-## Done When (`v4.1`)
-- `express`, `cJSON`, `DVWA`, `vulnerable-node`, `flask`, `spring-petclinic`, `wrongsecrets`, `fastapi`, and `axios` benchmarked and logged in `reports/v4_1_real_repo_eval.md` (✅ done).
-- Offline OSV schema unified (✅ done) and verified with a real `data/offline_osv.json` (`6.79 MB`, ✅ done).
-- `tree-sitter-java` method parsing verified (✅ done); local `models/qwen_v3_2_java_onnx/` download pending from Kaggle.
-- All 5 regression/offline test suites pass (✅ local pass; CI runs on push).
+## Done When (`v4.1`–`v4.5`)
+- `express`, `cJSON`, `DVWA`, `vulnerable-node`, `flask`, `spring-petclinic`, `wrongsecrets`, `fastapi`, `axios`, `NodeGoat`, `pygoat`, `govwa`, `mini-redis`, `WebGoat`, `juice-shop`, and `zlib` benchmarked and logged.
+- Offline OSV schema unified (✅ done) and verified across 5 ecosystems (`9.58 MB`).
+- `tree-sitter-java`/`go`/`rust` parsing verified (✅ done); local `models/qwen_v3_2_java_onnx/` & `models/fp_triage_v4_4_onnx/` verified offline.
+- All **9** regression/offline test suites pass in CI.

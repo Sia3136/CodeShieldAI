@@ -18,7 +18,7 @@
 | **GitHub CI/CD PR & post-push** | [`.github/workflows/codeshield-pr.yml`](.github/workflows/codeshield-pr.yml) | Unbypassable PR gate (rules + taint + deps + optional ML + SARIF) | `~5–20s` |
 | **Full repo CLI audit** | `codeshield scan --all --smart-ml --skip-tests --skip-examples` | Full rules + cross-file taint + 5-eco OSV + 2-stage ML (`65–95%` skipped) | `5–45s` |
 | **Web dashboard** | `backend/app.py` + `frontend/` | Unified `/scan`, `/scan/compare` (CodeBERT vs GraphCodeBERT vs Qwen), `/scan/repository` | Live / self-hosted |
-| **FP-triage reranker *(scaffold)*** | `codeshield scan --triage` | `0.5B` reranker on rule hits only *(Kaggle training in progress)* | TBD |
+| **FP-triage reranker *(opt-in)*** | `codeshield scan --all --triage` | `0.5B` INT8 ONNX (`907 MB`, `t=0.425`) on rule hits only (`28%–34%` FP red, `87%–92%` recall) | `6.3s` load + `2.4s/hit` |
 
 > **What about leaks in an *earlier* push?**
 > `--staged` and `--range` only scan *new* changes. To catch a secret committed or pushed earlier (even if deleted in a later commit or bypassed with `--no-verify`), run **`python -m codeshield scan --history --max-commits 200`** — it flags the exact commit hash with redacted values so you can rotate the credential and clean history.
@@ -92,9 +92,9 @@ python codeshield/tests/test_v4_5_lockfiles_iac_triage.py
 ---
 
 ## Repo Layout
-- `codeshield/` — standalone CLI & scanner (`_bundled/`, `deps.py`, `gates.py`, `taint_python.py`, `taint_js.py`, `model_onnx.py`, `tests/`)
+- `codeshield/` — standalone CLI & scanner (`_bundled/`, `deps.py`, `gates.py`, `taint_python.py`, `taint_js.py`, `taint_go.py`, `triage.py`, `model_onnx.py`, `tests/`)
 - `backend/` — FastAPI server (`/scan`, `/scan/compare`, `/models/benchmarks`, `/scan/repository`)
 - `frontend/` — React + Vite dashboard (model comparison UI)
-- `ml/` — training, eval, ONNX export, Tree-sitter C/C++/Java parser
+- `ml/` — training, eval, ONNX export, Tree-sitter C/C++/Java/Go/Rust parser
 - `vscode-extension/` — local on-save inline diagnostics
 - `docs/`, `reports/`, `notebooks/`, `scripts/`, `config/`
