@@ -65,21 +65,32 @@ def eval_at_threshold(labels: np.ndarray, probs: np.ndarray, threshold: float) -
     }
 
 
-def _score_with_onnx(onnx_dir: Path, texts: List[str], max_len: int = 768) -> np.ndarray:
+def _score_with_onnx(onnx_dir: Path, texts: List[str], max_len: int = 768, label: str = "") -> np.ndarray:
+    import os
+    import time
     import onnxruntime as ort
-    from transformers import AutoTokenizer
+    from tokenizers import Tokenizer
 
-    tok = AutoTokenizer.from_pretrained(str(onnx_dir / "tokenizer"), local_files_only=True, use_fast=True)
-    sess = ort.InferenceSession(str(onnx_dir / "model_int8_wo.onnx"), providers=["CPUExecutionProvider"])
+    tok = Tokenizer.from_file(str(onnx_dir / "tokenizer" / "tokenizer.json"))
+    tok.enable_truncation(max_length=max_len)
+    opts = ort.SessionOptions()
+    opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+    opts.intra_op_num_threads = max(1, min(8, os.cpu_count() or 4))
+    sess = ort.InferenceSession(str(onnx_dir / "model_int8_wo.onnx"), sess_options=opts, providers=["CPUExecutionProvider"])
     probs = []
-    for txt in texts:
-        enc = tok(txt, truncation=True, max_length=max_len, return_tensors="np")
-        logits = sess.run(None, {
-            "input_ids": enc["input_ids"].astype(np.int64),
-            "attention_mask": enc["attention_mask"].astype(np.int64),
-        })[0]
+    t0 = time.time()
+    n = len(texts)
+    for idx, txt in enumerate(texts, 1):
+        enc = tok.encode(txt)
+        ids = np.array([enc.ids], dtype=np.int64)
+        mask = np.array([enc.attention_mask], dtype=np.int64)
+        logits = sess.run(None, {"input_ids": ids, "attention_mask": mask})[0]
         margin = float(logits[0, 1] - logits[0, 0])
         probs.append(float(1.0 / (1.0 + np.exp(-max(-50.0, min(50.0, margin))))))
+        if idx % 100 == 0 or idx == n:
+            elapsed = time.time() - t0
+            rate = elapsed / idx
+            print(f"[{label}] {idx}/{n} ({elapsed:.1f}s elapsed, {rate:.2f}s/sample, ETA {(n - idx) * rate / 60:.1f}m)", flush=True)
     return np.array(probs, dtype=np.float32)
 
 
@@ -88,18 +99,22 @@ def main():
     parser.add_argument("--onnx-dir", type=Path, required=True)
     parser.add_argument("--data-dir", type=Path, default=Path("data/fp_triage_v4_4"))
     parser.add_argument("--min-recall", type=float, default=0.90)
+    parser.add_argument("--max-samples", type=int, default=0, help="Optional cap per split (0 = full split).")
     parser.add_argument("--out-dir", type=Path, default=Path("reports"))
     args = parser.parse_args()
 
     valid_rows = _load_jsonl(args.data_dir / "valid.jsonl")
     test_rows = _load_jsonl(args.data_dir / "test.jsonl")
+    if args.max_samples > 0:
+        valid_rows = valid_rows[:args.max_samples]
+        test_rows = test_rows[:args.max_samples]
 
     y_val = np.array([r["label"] for r in valid_rows], dtype=np.int32)
-    p_val = _score_with_onnx(args.onnx_dir, [r["text"] for r in valid_rows])
+    p_val = _score_with_onnx(args.onnx_dir, [r["text"] for r in valid_rows], label="valid")
     locked = pick_threshold_for_recall(y_val, p_val, min_recall=args.min_recall)
 
     y_test = np.array([r["label"] for r in test_rows], dtype=np.int32)
-    p_test = _score_with_onnx(args.onnx_dir, [r["text"] for r in test_rows])
+    p_test = _score_with_onnx(args.onnx_dir, [r["text"] for r in test_rows], label="test")
     test_metrics = eval_at_threshold(y_test, p_test, locked["threshold"])
 
     report = {"valid_locked": locked, "test": test_metrics, "min_recall_target": args.min_recall}

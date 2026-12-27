@@ -505,3 +505,8 @@ Running log of what was built, measured, and discovered in each version.
   - `valid` monotonic climb: Ep1 `PR-AUC=0.1967, ROC-AUC=0.6681` → Ep2 `0.2627 / 0.7102` → Ep3 **`0.2735 / 0.7165`** (`F1=0.2386`).
   - Unseen **`test.jsonl`** (`727` alerts, `11.97%` baseline): **`PR-AUC=0.3219` (`2.7×` random!)**, **`ROC-AUC=0.6684`**, **`F1=0.2495`** (`t=0.50` uncalibrated).
   - Verdict: genuine triage signal — keep opt-in (`--triage`), never silently hide alerts; export via `notebooks/v4_4_export_fp_triage_cpu.ipynb` and calibrate threshold (`recall >= 0.90`).
+- **`v4.4` FP-Triage `0.5B` ONNX Export + Live `cJSON` Probe (2026-12-27):**
+  - Exported on Kaggle CPU (`119.5s`): `model_int8_wo.onnx` (`MatMulNBits`, **`907.0 MB`**, `max_abs_diff=0.0989` vs PT; naive `QUInt8` flipped sign at `1.8899` and was excluded). Extracted locally to `models/fp_triage_v4_4_onnx/`.
+  - Upgraded `codeshield/triage.py` & `ml/calibrate_fp_triage.py` to standalone `tokenizers` + `intra_op_num_threads=8`: load **`75s+ → 6.3s`**, CPU speed **`8.62s → 2.42s/sample` (`3.6×` speedup)**. `test_v4_5_lockfiles_iac_triage.py` PASS.
+  - Live `cJSON --skip-tests --triage` (`t=0.35`, uncalibrated): `25` findings in `205.7s`, `prob = 0.3812–0.8813` (median `0.7292`), `0/25` downgraded due to `59.8% → 10%` class-prior shift (`fuzzing/cjson_read_fuzzer.c:62` ranked lowest at `0.3812`). Confirms full recall-guarded calibration (`valid.jsonl` + `test.jsonl`, `recall >= 0.90`) is required to lock the production threshold.
+  - Verified `axios 1.23.0` offline-OSV note: all 5 matching GHSAs in `data/offline_osv.json` have open `introduced` ranges with no `fixed` version yet (not a bug in `version_matches_advisory`).

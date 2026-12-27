@@ -23,4 +23,14 @@ _Generated: 2026-12-27 · Runtime: `9m 52s` on 1× Kaggle T4 (`fp16` AMP, `fp32`
 ## Honest Verdict & Deployment Scope
 - **Real signal verified:** monotonically improved every epoch and jumped `PR-AUC` by **`+169%` (`0.120 → 0.322`)** on strictly unseen imbalanced C/C++ + Java rule hits.
 - **Keep opt-in & safe:** `ROC-AUC = 0.6684` is useful for **triage/prioritization**, NOT strong enough to silently suppress findings. `codeshield/triage.py` keeps `--triage` opt-in, never touches confirmed secrets/archives/deps, and only downgrades likely-FP rule hits `BLOCK → WARN` with `triage_prob`.
-- **Next step:** export with `notebooks/v4_4_export_fp_triage_cpu.ipynb` (~2–4 min CPU) → calibrate recall-guarded threshold (`recall >= 0.90`) using `ml/calibrate_fp_triage.py`.
+
+## ONNX Export & Live CPU Benchmark (2026-12-27)
+- **Export (`notebooks/v4_4_export_fp_triage_cpu.ipynb`, `119.5s` on Kaggle CPU):**
+  - `model_fp32.onnx`: `1,888.4 MB` → **`model_int8_wo.onnx` (`MatMulNBits`): `907.0 MB`** (`max_abs_diff = 0.0989`, exact logit match: PT `[4.079, 2.231]` vs `int8_wo` `[4.112, 2.132]`).
+  - Naive `QUInt8` `model_int8.onnx` (`864.4 MB`) flipped the sign (`[3.232, 4.121]`, `max_abs_diff = 1.8899`) and was discarded.
+- **Local runtime tuning (`codeshield/triage.py` + `ml/calibrate_fp_triage.py`):**
+  - Standalone `tokenizers.Tokenizer.from_file()` + `intra_op_num_threads=8` cut load from `75s+` → **`6.3s`** and CPU latency from `8.62s` → **`2.42s/sample`** (`3.6×` speedup). ByteLevel tokenization matches `AutoTokenizer` identically (no BOS/EOS).
+- **Live `cJSON --skip-tests --triage` (`t=0.35` uncalibrated):**
+  - `25` findings scored in `205.7s` (`~8.2s/finding` incl. scan): `prob` range **`0.3812–0.8813`** (median **`0.7292`**), `0/25` downgraded.
+  - Lowest-ranked hit was non-production fuzzer `fuzzing/cjson_read_fuzzer.c:62` (`memcpy`, `p=0.3812`); all 13 `cJSON` `sprintf/strcpy/strcat` calls scored `0.5750–0.8813`.
+  - **Root cause:** `train.jsonl` is **59.8% TP** while `valid`/`test` are **9.8% / 12.0% TP** — uncalibrated `t=0.35` sits far below the model's prior-shifted output distribution. **Next:** run recall-guarded calibration (`recall >= 0.90`) on `valid.jsonl` + `test.jsonl` to lock the real threshold before publishing `v4.5.0`.

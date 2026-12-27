@@ -14,6 +14,7 @@ Safety invariant:
   - Gracefully no-ops if `models/fp_triage_v4_4_onnx/` is not present locally.
 """
 
+import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -81,11 +82,26 @@ class FpTriageReranker:
             return False
         try:
             import onnxruntime as ort
-            from transformers import AutoTokenizer
 
-            self._tokenizer = AutoTokenizer.from_pretrained(str(self.tok_dir), local_files_only=True, use_fast=True)
+            tok_json = self.tok_dir / "tokenizer.json"
+            if tok_json.exists():
+                try:
+                    from tokenizers import Tokenizer
+                    fast_tok = Tokenizer.from_file(str(tok_json))
+                    fast_tok.enable_truncation(max_length=768)
+                    self._tokenizer = ("tokenizers", fast_tok)
+                except Exception:
+                    self._tokenizer = None
+            if self._tokenizer is None:
+                from transformers import AutoTokenizer
+                self._tokenizer = (
+                    "transformers",
+                    AutoTokenizer.from_pretrained(str(self.tok_dir), local_files_only=True, use_fast=True),
+                )
+
             opts = ort.SessionOptions()
             opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+            opts.intra_op_num_threads = max(1, min(8, os.cpu_count() or 4))
             self._sess = ort.InferenceSession(str(self.model_path), sess_options=opts, providers=["CPUExecutionProvider"])
             return True
         except Exception as exc:
@@ -95,9 +111,16 @@ class FpTriageReranker:
     def score_prompt(self, prompt: str, max_len: int = 768) -> float:
         if not self.ensure_loaded():
             raise RuntimeError(self.load_error or "FP-triage model unavailable")
-        enc = self._tokenizer(prompt, truncation=True, max_length=max_len, return_tensors="np")
-        ids = enc["input_ids"].astype(np.int64)
-        mask = enc["attention_mask"].astype(np.int64)
+        kind, tok = self._tokenizer
+        if kind == "tokenizers":
+            tok.enable_truncation(max_length=max_len)
+            enc = tok.encode(prompt)
+            ids = np.array([enc.ids], dtype=np.int64)
+            mask = np.array([enc.attention_mask], dtype=np.int64)
+        else:
+            enc = tok(prompt, truncation=True, max_length=max_len, return_tensors="np")
+            ids = enc["input_ids"].astype(np.int64)
+            mask = enc["attention_mask"].astype(np.int64)
         logits = self._sess.run(None, {"input_ids": ids, "attention_mask": mask})[0]
         margin = float(logits[0, 1] - logits[0, 0])
         return round(_sigmoid(margin), 4)

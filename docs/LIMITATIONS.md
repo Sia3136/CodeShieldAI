@@ -79,18 +79,18 @@ _(`*` = `--skip-tests` / `--skip-examples` used. `logicalhacking/DVJA` returned 
 6. **Past-push *vulnerability* (non-secret) auditing:** `codeshield scan --history` catches **leaked secrets** from earlier commits (even deleted ones), whereas older code vulnerabilities are found by `codeshield scan --all`.
 
 ### Missing Vulnerability Classes (Roadmap)
-- **Broken Access Control / IDOR (`CWE-639`, `CWE-862`)** — needs route/middleware auth awareness.
-- **Deep cross-file SSRF (`CWE-918`)** — not yet a taint sink in `taint_python.py` / `taint_js.py`.
-- **CSRF / CORS misconfigs (`CWE-352`, `CWE-942`)** — framework config rules missing.
-- **JS/TS Prototype Pollution (`CWE-1321`)** & **ReDoS (`CWE-1333`)**.
-- **Race Conditions / TOCTOU (`CWE-362`, `CWE-367`)**.
-- **Deep IaC / Cloud misconfigs** (public S3, wildcard IAM `*:*`, privileged K8s pods).
-- **Transitive supply-chain lockfiles** (`package-lock.json`, `poetry.lock`, `Cargo.lock`, `go.sum`).
-- **Single-file `--file` mode** (`30ms`) skips intra-file taint (`range`/`all` only).
+- **Full FP-triage threshold calibration & prior shift (`v4.4`):** `models/fp_triage_v4_4_onnx/` (`907 MB` `MatMulNBits` INT8) works offline (`6.3s` load, `2.42s/sample` at 8 threads), but because `train.jsonl` is `59.8%` TP while `valid`/`test` are `9.8%/12.0%` TP, uncalibrated `t=0.35` downgraded `0/25` hits on `cJSON` (`prob = 0.3812–0.8813`, median `0.7292`; fuzzer hit ranked lowest). Recall-guarded calibration (`recall >= 0.90`) is needed to lock the threshold; full `1,596`-sample calibration takes ~55–60 min on laptop CPU or ~45s on Kaggle T4.
+- **IDOR / Broken Access Control (`CWE-639`, `CWE-862`):** Route-level `CWE-862` hints shipped in `v4.4`, but full multi-file ownership/authz dataflow is not yet modeled.
+- **CSRF (`CWE-352`)** & **Race Conditions / TOCTOU (`CWE-362`, `CWE-367`)**.
+- **Deep Kubernetes/S3 IaC** (public S3 policies, privileged K8s pods) beyond current Compose/IAM/Dockerfile rules.
+- **Offline OSV open-ended ranges:** Some advisories in `data/offline_osv.json` (e.g., 5 `npm/axios` GHSAs matching `1.23.0`) carry `introduced` ranges with no `fixed` version, so conservative matching flags them even when `npm audit` reports `0`.
 
 ---
 
-## 4. Resolved Limitations (No Longer Open as of `v4.3`)
+## 4. Resolved Limitations (No Longer Open as of `v4.5`)
+- ~~Transitive lockfiles, deep IaC, and single-file `--file` taint~~ → Added `package-lock.json` (v1/v2/v3), `poetry.lock`, `Cargo.lock`, `go.sum`, deep Compose/IAM/Dockerfile IaC rules, and intra-file taint in `--file` mode (`v4.5`).
+- ~~Missing `CWE-918` SSRF taint, `CWE-942` CORS, `CWE-1321`, `CWE-1333`, Spring `@Query`/`JdbcTemplate` SQLi, and `CWE-862` hints~~ → Added across `v4.3`–`v4.4`.
+- ~~Slow `AutoTokenizer` boot in `triage.py` (`75s+`)~~ → Switched to standalone `tokenizers` + `intra_op_num_threads=8` (`6.3s` load, `3.6×` faster CPU).
 - ~~Missing Rust & Go AST function parsing~~ → Added `tree-sitter-go` (`80` fns in `govwa`) & `tree-sitter-rust` (`149` fns in `mini-redis`).
 - ~~No cross-file Go taint~~ → Added `codeshield/taint_go.py` (`CWE-89/78/79/918/22`); live `govwa` test caught and fixed `stmt.QueryRow` prepared-statement FPs.
 - ~~Shallow SSRF & missing CORS/ReDoS/Object.assign rules~~ → Added deep `CWE-918` sinks to `taint_python.py` & `taint_js.py`, plus `CWE-942` (CORS), `CWE-1321` (`Object.assign`), and `CWE-1333` (ReDoS).
