@@ -27,7 +27,7 @@ ENV PYTHONPATH=/app/backend:/app
 COPY backend/requirements.txt ./backend/requirements.txt
 RUN pip install --no-cache-dir \
         fastapi "uvicorn[standard]" pydantic python-dotenv certifi pymongo bcrypt "python-jose[cryptography]" \
-        gitpython requests email-validator python-multipart httpx
+        gitpython requests email-validator python-multipart httpx PyGithub SQLAlchemy psycopg2-binary
 COPY backend ./backend
 COPY config ./config
 RUN mkdir -p /app/data /app/models /tmp/codeshield_clones \
