@@ -3,7 +3,7 @@
 # Heavy Qwen 1.5B/0.5B ONNX inference is offloaded to Modal (`backend/modal_worker.py`)
 # so this always-on API stays fast & cheap (512 MB - 1 GB RAM, no cold-start ML bloat).
 
-app = "codeshield-api"
+app = "codeshield-api-siya"
 primary_region = "sin"
 
 [build]
@@ -22,7 +22,7 @@ primary_region = "sin"
   force_https = true
   auto_stop_machines = "stop"
   auto_start_machines = true
-  min_machines_running = 1
+  min_machines_running = 0
   processes = ["app"]
 
   [[http_service.checks]]

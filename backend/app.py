@@ -3,7 +3,10 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Body, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
 import os
-import torch
+try:
+    import torch
+except ImportError:
+    torch = None
 from typing import Dict, Any
 from datetime import datetime, timedelta
 from pymongo import MongoClient
@@ -42,7 +45,11 @@ import sys
 import time
 from pathlib import Path
 import json
-from transformers import AutoTokenizer, AutoModelForSequenceClassification
+try:
+    from transformers import AutoTokenizer, AutoModelForSequenceClassification
+except ImportError:
+    AutoTokenizer = None
+    AutoModelForSequenceClassification = None
 import numpy as np
 
 # Allow importing CodeShield offline scanner package alongside backend modules
@@ -256,6 +263,8 @@ def _score_qwen_onnx(code: str, filename: str) -> Dict[str, Any]:
 
 class VulnerabilityScanner:
     def __init__(self, model_display_name: str):
+        if torch is None or AutoTokenizer is None or AutoModelForSequenceClassification is None:
+            raise RuntimeError("PyTorch/transformers are not installed in this slim deployment.")
         self.model_name = model_display_name
         self.path = MODEL_REGISTRY[model_display_name]
         
@@ -378,7 +387,7 @@ ALERT_THRESHOLD = 70.0
 clf = None
 tokenizer = None
 code_model = None
-device = torch.device("cpu")
+device = torch.device("cpu") if torch is not None else "cpu"
 
 def connect_to_mongodb():
     global client, db, scans_collection, users_collection, github_tokens_collection, repository_scans_collection

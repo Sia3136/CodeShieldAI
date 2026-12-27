@@ -23,10 +23,11 @@ RUN pip install --no-cache-dir . \
 
 # Optional backend target for Fly.io / self-hosted docker-compose
 FROM base AS backend
+ENV PYTHONPATH=/app/backend:/app
 COPY backend/requirements.txt ./backend/requirements.txt
 RUN pip install --no-cache-dir \
         fastapi "uvicorn[standard]" pydantic python-dotenv certifi pymongo bcrypt "python-jose[cryptography]" \
-        gitpython requests email-validator
+        gitpython requests email-validator python-multipart httpx
 COPY backend ./backend
 COPY config ./config
 RUN mkdir -p /app/data /app/models /tmp/codeshield_clones \
