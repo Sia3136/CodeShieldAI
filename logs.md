@@ -500,3 +500,8 @@ Running log of what was built, measured, and discovered in each version.
 - **Frontend security remediation & `0.5B` export notebook:**
   - Safe `npm audit fix` + `vite` `6.3.5 → 6.4.6`: **`npm audit` `19 → 1` (`0` critical!)**, `codeshield offline-osv` `frontend/package-lock.json` **`16 → 6`**, **`vite v6.4.6` production build PASS (`3,862` modules, `0` errors)**.
   - Added CPU-only export notebook `notebooks/v4_4_export_fp_triage_cpu.ipynb` (`~2–4 min` Kaggle CPU, reuses bug-fixed `merge_and_export_onnx.py` with `Qwen/Qwen2.5-Coder-0.5B`).
+- **`v4.4` FP-Triage Reranker (`Qwen2.5-Coder-0.5B`) Training Results (`reports/v4_4_fp_triage_train.md`):**
+  - Trained in **`9m 52s`** on 1× T4 (`2.16M` trainable / `0.4362%`).
+  - `valid` monotonic climb: Ep1 `PR-AUC=0.1967, ROC-AUC=0.6681` → Ep2 `0.2627 / 0.7102` → Ep3 **`0.2735 / 0.7165`** (`F1=0.2386`).
+  - Unseen **`test.jsonl`** (`727` alerts, `11.97%` baseline): **`PR-AUC=0.3219` (`2.7×` random!)**, **`ROC-AUC=0.6684`**, **`F1=0.2495`** (`t=0.50` uncalibrated).
+  - Verdict: genuine triage signal — keep opt-in (`--triage`), never silently hide alerts; export via `notebooks/v4_4_export_fp_triage_cpu.ipynb` and calibrate threshold (`recall >= 0.90`).

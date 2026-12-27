@@ -29,7 +29,7 @@ All notable releases of **CodeShieldAI** are documented here. GitHub Releases ar
 - **IDOR / Broken Access Control hints (`CWE-862`, `LOW`):** flags mutating ID routes lacking nearby auth decorators/middleware across **Spring** (`@DeleteMapping`/`@PutMapping`/`@PatchMapping`), **FastAPI/Flask** (`@app`/`@router.delete|put|patch`), and **Express** (`app`/`router.delete|put|patch`). Added `CWE-639` & `CWE-862` remediation templates in `codeshield/fixes.py`.
 - **FP-Triage Reranker Pipeline (ready for Kaggle GPU):**
   - `ml/build_fp_triage_dataset.py` generated leak-free **`data/fp_triage_v4_4/`** directly from real rule hits on `PrimeVul` + `MegaVul`: **`train=1,152`** (`TP=689`, `FP=463`, `59.8%` TP), **`valid=869`** (`TP=85`, `FP=784`, `9.8%` TP), **`test=727`** (`TP=87`, `FP=640`, `12.0%` TP).
-  - `notebooks/v4_4_fp_triage_t4x2.ipynb`: ~15–25 min Kaggle T4 x2 LoRA fine-tune for `Qwen/Qwen2.5-Coder-0.5B` (runs only on rule-flagged lines).
+  - `notebooks/v4_4_fp_triage_t4x2.ipynb`: trained in **`9m 52s`** on 1× T4 — **`valid PR-AUC=0.2735 / ROC-AUC=0.7165`**, **unseen `test PR-AUC=0.3219` (`2.7×` random `0.1197`), `ROC-AUC=0.6684`, `F1=0.2495`** (`reports/v4_4_fp_triage_train.md`). Next: CPU ONNX export + calibration (`ml/calibrate_fp_triage.py`).
 - **CI:** added `codeshield/tests/test_v4_4_idor_and_orm.py` (**8/8 offline suites PASS**).
 
 ---
