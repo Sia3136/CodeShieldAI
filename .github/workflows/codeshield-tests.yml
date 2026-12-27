@@ -43,3 +43,6 @@ jobs:
 
       - name: Run v4.3 Go/Rust AST, cross-file taint, SSRF & CORS/ReDoS suite
         run: python codeshield/tests/test_v4_3_ast_taint_rules.py
+
+      - name: Run v4.4 Java ORM SQLi & IDOR route hint suite
+        run: python codeshield/tests/test_v4_4_idor_and_orm.py

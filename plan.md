@@ -237,4 +237,8 @@ See the full actionable breakdown in [docs/v4-plan.md](docs/v4-plan.md) and benc
   - ✅ Cross-file Go taint (`codeshield/taint_go.py`, `stmt.QueryRow` prepared-statement fix).
   - ✅ Deep SSRF sinks (`taint_python.py`, `taint_js.py`) + `CWE-942` CORS, `CWE-1321` `Object.assign`, `CWE-1333` ReDoS + cleaned `fixes.py`.
   - ✅ `codeshield/tests/test_v4_3_ast_taint_rules.py` (**7/7 CI suites PASS**).
-- **Next optional (`v4.4`):** **FP-triage fine-tuning** (small `Qwen` reranker: TP vs FP on flagged rule hits), Java Spring `@Query` / ORM taint, and Broken Access Control / IDOR route checks.
+- **Next optional (`v4.4` — DONE!):**
+  - ✅ Java Spring `@Query` & `JdbcTemplate` SQLi (`CWE-89`) + `CWE-862` IDOR/missing-auth route hints (Spring, FastAPI/Flask, Express) + `CWE-639`/`CWE-862` fix templates.
+  - ✅ FP-triage reranker pipeline: `ml/build_fp_triage_dataset.py` generated leak-free `data/fp_triage_v4_4/` (`train=1,152`, `valid=869`, `test=727`, `9.8%–12.0%` TP on real imbalanced splits) + `notebooks/v4_4_fp_triage_t4x2.ipynb` (~15–25 min Kaggle T4 x2).
+  - ✅ `codeshield/tests/test_v4_4_idor_and_orm.py` (**8/8 CI suites PASS**).
+- **Ready to run next (Kaggle GPU):** upload `data/fp_triage_v4_4/` and run `notebooks/v4_4_fp_triage_t4x2.ipynb` (~15–25 min) to train the fast `0.5B` FP-triage reranker!

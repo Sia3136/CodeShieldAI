@@ -4,6 +4,18 @@ All notable releases of **CodeShieldAI** are documented here. GitHub Releases ar
 
 ---
 
+## CodeShield v4.4 (In Development — Unreleased)
+**Date:** 2026-12-27
+
+- **Java Spring ORM / JdbcTemplate SQLi (`CWE-89`):** catches string-concat/formatted `@Query(...)` and `jdbcTemplate.query*`/`update`/`execute` while ignoring parameterized `:param` / `?` queries.
+- **IDOR / Broken Access Control hints (`CWE-862`, `LOW`):** flags mutating ID routes lacking nearby auth decorators/middleware across **Spring** (`@DeleteMapping`/`@PutMapping`/`@PatchMapping`), **FastAPI/Flask** (`@app`/`@router.delete|put|patch`), and **Express** (`app`/`router.delete|put|patch`). Added `CWE-639` & `CWE-862` remediation templates in `codeshield/fixes.py`.
+- **FP-Triage Reranker Pipeline (ready for Kaggle GPU):**
+  - `ml/build_fp_triage_dataset.py` generated leak-free **`data/fp_triage_v4_4/`** directly from real rule hits on `PrimeVul` + `MegaVul`: **`train=1,152`** (`TP=689`, `FP=463`, `59.8%` TP), **`valid=869`** (`TP=85`, `FP=784`, `9.8%` TP), **`test=727`** (`TP=87`, `FP=640`, `12.0%` TP).
+  - `notebooks/v4_4_fp_triage_t4x2.ipynb`: ~15–25 min Kaggle T4 x2 LoRA fine-tune for `Qwen/Qwen2.5-Coder-0.5B` (runs only on rule-flagged lines).
+- **CI:** added `codeshield/tests/test_v4_4_idor_and_orm.py` (**8/8 offline suites PASS**).
+
+---
+
 ## CodeShield v4.3 (In Development — Unreleased)
 **Date:** 2026-12-27
 

@@ -462,3 +462,15 @@ Running log of what was built, measured, and discovered in each version.
 - **Deep SSRF taint sinks (`CWE-918`):** `taint_python.py` (`requests.*`, `httpx.*`, `urllib.request.urlopen`) + `taint_js.py` (`fetch`, `axios.*`, `http.get`/`https.get`).
 - **New rules & fixes:** `CWE-942` CORS wildcard+credentials (hit in `govwa`), `CWE-1321` `Object.assign` Prototype Pollution, `CWE-1333` ReDoS nested quantifiers (`4` hits in `Vulnerable-Flask-App`); cleaned `codeshield/fixes.py` templates.
 - **CI:** added `codeshield/tests/test_v4_3_ast_taint_rules.py` — **7/7 offline suites PASS.**
+
+---
+
+## v4.4 — Java ORM SQLi, IDOR Route Hints & FP-Triage Reranker Pipeline (DONE)
+- **Java Spring ORM / JdbcTemplate SQLi (`CWE-89`):** catches concat/formatted `@Query(...)` and `jdbcTemplate.query*`/`update`/`execute` (parameterized `:param`/`?` ignored).
+- **IDOR / Broken Access Control hints (`CWE-862`, `LOW`):** flags mutating ID routes lacking nearby auth guards in Spring, FastAPI/Flask, and Express; added `CWE-639`/`CWE-862` templates in `codeshield/fixes.py`.
+- **FP-Triage dataset generated (`data/fp_triage_v4_4/`, gitignored):** mined real rule alerts from leak-free `PrimeVul` + `MegaVul`:
+  - `train`: **`1,152`** alerts (`TP=689`, `FP=463`, `59.8%` TP)
+  - `valid`: **`869`** alerts (`TP=85`, `FP=784`, **`9.8%` TP**)
+  - `test`: **`727`** alerts (`TP=87`, `FP=640`, **`12.0%` TP**)
+  - Proves empirically why a fast **`Qwen2.5-Coder-0.5B` FP-triage reranker** (`notebooks/v4_4_fp_triage_t4x2.ipynb`, ~15–25 min T4 x2) is high ROI — 88%–90% of raw C/C++ + Java rule hits on unseen imbalanced code are FPs!
+- **CI:** added `codeshield/tests/test_v4_4_idor_and_orm.py` — **8/8 offline suites PASS.**

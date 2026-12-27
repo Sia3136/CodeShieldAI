@@ -986,6 +986,29 @@ def _scan_java(code: str) -> List[Dict[str, Any]]:
                 "Use JSON or other safe formats. Avoid native Java serialization for untrusted data."
             ))
 
+        # Spring @Query / JdbcTemplate / EntityManager SQL Injection
+        if re.search(r'@Query\s*\(', line) and sql_kw.search(line) and ("+" in line or "String.format" in line):
+            findings.append(_finding(
+                "CWE-89", "Java Spring @Query SQL Injection", "CRITICAL", i, stripped,
+                "Concatenating strings inside `@Query` bypasses Spring Data parameterization.",
+                "Use named (`:param`) or positional (`?1`) bind parameters in `@Query`."
+            ))
+        if re.search(r'jdbcTemplate\.(query|queryForList|queryForObject|update|execute)\s*\(', line):
+            if ("+" in line or "String.format" in line) and sql_kw.search(line):
+                findings.append(_finding(
+                    "CWE-89", "Java JdbcTemplate SQL Injection", "CRITICAL", i, stripped,
+                    "Concatenating SQL strings in `JdbcTemplate` allows SQL injection.",
+                    "Pass `?` placeholders and bind arguments via `jdbcTemplate.query(sql, rowMapper, arg)`."
+                ))
+        if re.search(r'@(DeleteMapping|PutMapping|PatchMapping)\s*\(', line):
+            ctx = " ".join(lines[max(0, i - 4):min(len(lines), i + 4)])
+            if not re.search(r'(@PreAuthorize|@Secured|@RolesAllowed|Principal\b|Authentication\b|SecurityContext)', ctx):
+                findings.append(_finding(
+                    "CWE-862", "Java Mutating Endpoint Missing Visible Auth Guard", "LOW", i, stripped,
+                    "State-changing Spring endpoint has no visible `@PreAuthorize`/`@Secured`/auth parameter nearby (verify global security config).",
+                    "Enforce authorization with `@PreAuthorize` or Spring Security matcher rules and verify resource ownership."
+                ))
+
         # SQL Injection (inline concat/format OR previously constructed tainted SQL var)
         m_sql = sql_exec.search(line)
         if m_sql:
@@ -1342,6 +1365,23 @@ def _scan_generic(code: str, fname: str) -> List[Dict[str, Any]]:
                     "CWE-942", "Permissive CORS Policy (Wildcard Origin with Credentials)", "HIGH", i, stripped,
                     "Combining wildcard `*` CORS origin with credentials enabled exposes authenticated responses to arbitrary sites.",
                     "Restrict `Access-Control-Allow-Origin` / `allow_origins` to explicit trusted origins."
+                ))
+
+        # --- Broken Access Control / Missing Auth Hint (CWE-862, LOW/WARN — check global middleware!) ---
+        if re.search(r'@(?:app|router)\.(delete|put|patch)\s*\(\s*["\'][^"\']*\{[^}]*id[^}]*\}', stripped, re.IGNORECASE):
+            ctx = " ".join(lines[max(0, i - 3):min(len(lines), i + 3)])
+            if not re.search(r'(login_required|jwt_required|permission|Depends\s*\([^)]*(?:user|auth|token|admin)|current_user|requires_auth)', ctx, re.IGNORECASE):
+                findings.append(_finding(
+                    "CWE-862", "IDOR / Missing Auth Hint on Mutating Route", "LOW", i, stripped,
+                    "Mutating route targeting an object ID has no visible auth/ownership check nearby (may be enforced globally).",
+                    "Verify authentication and object ownership (e.g. `current_user.id == item.owner_id`) before mutating."
+                ))
+        if re.search(r'\b(?:app|router)\.(delete|put|patch)\s*\(\s*["\'][^"\']*:[^"\']*id', stripped, re.IGNORECASE):
+            if not re.search(r'(auth|authenticate|verifyToken|requireAuth|isAuthenticated|ensureAuth|jwt|protect)', stripped, re.IGNORECASE):
+                findings.append(_finding(
+                    "CWE-862", "Express Mutating Route Missing Inline Auth Middleware", "LOW", i, stripped,
+                    "Express mutating `:id` route has no inline auth middleware (verify router-level `router.use(auth)` and ownership checks).",
+                    "Attach authentication middleware and verify `req.user.id` owns the target resource."
                 ))
 
         # --- ReDoS: catastrophic nested quantifiers in regex (CWE-1333) ---
