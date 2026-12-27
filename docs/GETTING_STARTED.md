@@ -94,8 +94,8 @@ Only needed if you want a browser dashboard.
 | System / Piece | Where It Lives / Deploys | Required? | Cost Tier |
 |---|---|---|---|
 | **Frontend Dashboard** (`frontend/`) | **Vercel** *(already deployed!)* — just update `VITE_API_URL` | Only for web UI | Free |
-| **FastAPI Backend** (`backend/`, rules/taint/OSV) | **Fly.io** (`fly.toml`) — replaces sleeping **Hugging Face Space** | Only for web UI | ~$0–$5/mo |
-| **Heavy ONNX ML** (`c_cpp`, `java`, `fp_triage`) | **Modal** (`backend/modal_worker.py`) — scale-to-zero, replaces putting 5.7 GB on HF/Fly | Optional (web ML) | Pay-per-sec |
+| **FastAPI Backend** (`backend/`, rules/taint/OSV) | **Fly.io** — **[`https://codeshield-api-siya.fly.dev`](https://codeshield-api-siya.fly.dev)** (`fly.toml`) | **LIVE** (replaces HF Space) | Free / ~$0–5/mo |
+| **Heavy ONNX ML** (`c_cpp`, `java`, `fp_triage`) | **Modal** — `codeshield-onnx-inference` (`backend/modal_worker.py`) | **LIVE** (scale-to-zero) | Pay-per-sec |
 | **Offline CLI / Hooks / VS Code** | **User's laptop** (`pip` / `.whl` / `vscode-extension/`) | **Primary product** | Free |
 | **Docker Image** (`Dockerfile`) | **GitHub Container Registry** (`ghcr.io`) or local build | Optional | Free |
 | **PR Gate & Weekly CVE Refresh** | **GitHub Actions** (`action.yml`, `update-offline-osv.yml`) | Recommended | Free |

@@ -550,3 +550,8 @@ Running log of what was built, measured, and discovered in each version.
   - Live HTTPS smoke test PASS: `GET /health` `200` (`11.6s` cold wake, `v5.2.0`), `GET /models/benchmarks` `200` (`0.92s`), `GET /metrics` `200` (`0.27s`), `POST /scan` `200` (`0.40s`, caught `os.system(user_cmd)`).
   - Updated `frontend/.env.production` → `https://codeshield-api-siya.fly.dev` (replaced old HF Space URL).
   - Added `.github/workflows/docker-ghcr.yml`: **all 4 GitHub Actions green** (`GHCR Docker` `1m 1s`, `Refresh Offline OSV Snapshot` `24s`, `PyPI Wheel + SHA256SUMS` `20s`, `CodeShield Offline Tests` `17s`).
+- **Live Modal Serverless ONNX Worker (`2026-12-28`):**
+  - Authenticated Modal workspace `sia3136`, created volume `codeshield-models`, deployed `backend/modal_worker.py` → **`https://sia3136--codeshield-onnx-inference-codeshieldscorer-score.us-east.modal.run`**.
+  - Added warm ONNX session caching + wired `MODAL_INFERENCE_URL` fallback into `backend/app.py` and `fly.toml`; verified Fly.io `/models/benchmarks` returns `qwen_onnx_available: {'c_cpp': True, 'java': True}, qwen_backend: 'modal'`.
+  - Fixed `tokenizers 1.0.1` breaking API change by slicing `enc.ids[:max_len]` + pinning `tokenizers>=0.20,<1.0` (`0.23.3`).
+  - Live `fp_triage` smoke test **PASS** (`HTTP 200`, `12.05s` cold / `11.36s` warm). `qwen_v2_5_onnx` (`2.42 GB`) and `qwen_v3_2_java_onnx` (`2.42 GB`) uploading to `codeshield-models` in background.
