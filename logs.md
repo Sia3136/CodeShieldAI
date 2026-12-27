@@ -544,3 +544,9 @@ Running log of what was built, measured, and discovered in each version.
   - Replaced legacy `v1` `docs/README.md` with clean `v5.2` docs index; moved lone `rules/README.md` → `docs/rules-overview.md` and removed empty `rules/` folder (`data_eval/` kept because `ml/eval_v2_8.py` uses it).
   - Fixed `.env.example` (`JWT_SECRET` → `JWT_SECRET_KEY`, added `ENCRYPTION_KEY`, `FRONTEND_URL`, `DATABASE_URL`, `REDIS_URL`, `SENTRY_DSN`, and `CODESHIELD_*` caps).
   - Archived `33` historical `v2_*`/`v3_*`/`export_meta.json` reports → `reports/archive/` (`38 → 5` active files) and `v3-plan.md`, `v4-plan.md`, `rules-overview.md` → `docs/archive/`. Added full deployment-target system map to `docs/GETTING_STARTED.md`.
+- **Live Cloud Deployment — Fly.io + GHCR + OSV Cron + PyPI Artifact (`2026-12-28`):**
+  - Installed `flyctl v0.5.42`, authenticated into `Siya Rozani` (`personal` org), created & deployed **`https://codeshield-api-siya.fly.dev/`** (`116 MB` slim non-root image, `--ha=false`, `auto_stop_machines="stop"`, `min_machines_running=0`).
+  - Pre-deploy fixes: `fly.toml` `build_target = "backend"`, optional `torch`/`transformers` imports + `PYTHONPATH=/app/backend:/app`, excluded `backend/models` (`1 GB`) from `.dockerignore`, added `PyGithub`, `SQLAlchemy`, and `psycopg2-binary` to `Dockerfile`.
+  - Live HTTPS smoke test PASS: `GET /health` `200` (`11.6s` cold wake, `v5.2.0`), `GET /models/benchmarks` `200` (`0.92s`), `GET /metrics` `200` (`0.27s`), `POST /scan` `200` (`0.40s`, caught `os.system(user_cmd)`).
+  - Updated `frontend/.env.production` → `https://codeshield-api-siya.fly.dev` (replaced old HF Space URL).
+  - Added `.github/workflows/docker-ghcr.yml`: **all 4 GitHub Actions green** (`GHCR Docker` `1m 1s`, `Refresh Offline OSV Snapshot` `24s`, `PyPI Wheel + SHA256SUMS` `20s`, `CodeShield Offline Tests` `17s`).
