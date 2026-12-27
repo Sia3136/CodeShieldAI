@@ -247,3 +247,4 @@ See the full actionable breakdown in [docs/v4-plan.md](docs/v4-plan.md) and benc
   - ✅ Deep IaC (exposed DB/admin ports, wildcard IAM `*`, Dockerfile `chmod 777`, `CWE-250`/`732` fixes).
   - ✅ Intra-file taint enabled in `--file` mode (VS Code on-save) + `--triage` reranker scaffold (`codeshield/triage.py`).
   - ✅ `codeshield/tests/test_v4_5_lockfiles_iac_triage.py` (**9/9 CI suites PASS**).
+  - ✅ Version synced to **`4.5.0`** (`rules-v4.5`), standalone `.whl` verified outside repo, `ml/calibrate_fp_triage.py` added, live lockfile/SSRF verification passed (`NodeGoat` `77` transitive OSV + `5` malicious; `mini-redis` `Cargo.lock` `6 → 11` OSV; `pygoat` `5` `python-taint` + `75` OSV).

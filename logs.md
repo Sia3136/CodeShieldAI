@@ -484,3 +484,11 @@ Running log of what was built, measured, and discovered in each version.
 - **`--triage` scaffold (`codeshield/triage.py`, `cli.py`, `scanner.py`):** ready for the `0.5B` reranker (protects secrets/archives/deps from ever being downgraded).
 - **Fixed Kaggle T4 x2 crash in `notebooks/v4_4_fp_triage_t4x2.ipynb`:** pinned single GPU (`CUDA_VISIBLE_DEVICES=0`) and disabled auto-loaded Triton `liger-kernels` (`use_liger_kernel=False`, `dtype=torch.float32` + `fp16=True`).
 - **CI:** added `codeshield/tests/test_v4_5_lockfiles_iac_triage.py` — **9/9 offline suites PASS.**
+- **Version `4.5.0` sync, wheel verification & calibrator (`ml/calibrate_fp_triage.py`):**
+  - Bumped `pyproject.toml` & `codeshield/__init__.py` to **`4.5.0`** (`rules-v4.5`); built & verified **`codeshield-4.5.0-py3-none-any.whl`** outside the repo.
+  - Added `ml/calibrate_fp_triage.py` (recall-guarded threshold calibration on `valid.jsonl` → unseen `test.jsonl` report).
+  - Live `v4.5` repo verification:
+    - `OWASP/NodeGoat`: **`77` live transitive `offline-osv`** (`package-lock.json` + `package.json`), `5` malicious `CWE-506`, `3` `js-taint`, `1` `CWE-1333` ReDoS (`4.94s`).
+    - `tokio-rs/mini-redis`: **`Cargo.lock` caught `5` extra transitive Rust CVEs (`6 → 11`)**, `0` code/secret FPs (`0.95s`).
+    - `adeyosemanputra/pygoat`: **`python-taint: 4 → 5`** (deep SSRF `CWE-918`) + **`75` live PyPI advisories**.
+  - **All `9/9` offline test suites PASS.**

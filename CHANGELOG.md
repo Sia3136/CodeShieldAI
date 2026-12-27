@@ -4,9 +4,15 @@ All notable releases of **CodeShieldAI** are documented here. GitHub Releases ar
 
 ---
 
-## CodeShield v4.5 (In Development — Unreleased)
+## CodeShield v4.5.0 (In Development — Unreleased)
 **Date:** 2026-12-27
 
+- **Version sync & standalone wheel:** bumped `pyproject.toml` & `codeshield/__init__.py` to **`4.5.0`** (`rules-v4.5`); built & verified **`codeshield-4.5.0-py3-none-any.whl`** outside the repo.
+- **FP-triage calibration utility (`ml/calibrate_fp_triage.py`):** locks threshold on `valid.jsonl` preserving `recall >= 0.90` and reports unseen `test.jsonl` ROC-AUC / PR-AUC / FP reduction %.
+- **Live `v4.5` real-repo verification:**
+  - `OWASP/NodeGoat`: **`77` live transitive `offline-osv` CVEs** (`package-lock.json` + `package.json`), **`5` `CWE-506` malicious**, `3` `js-taint`, `1` `CWE-1333` ReDoS (`4.94s`).
+  - `tokio-rs/mini-redis`: **`Cargo.lock` caught `5` extra hidden transitive Rust CVEs (`6 → 11`)**, `0` code/secret FPs (`0.95s`).
+  - `adeyosemanputra/pygoat`: **`python-taint: 4 → 5`** (deep SSRF `CWE-918` sink) + **`75` live PyPI advisories**.
 - **Transitive lockfile parsing (`codeshield/deps.py`):** added `package-lock.json` (v2/v3 + v1), `poetry.lock`, `Cargo.lock`, and `go.sum` (deduplicated) checked against `KNOWN_MALICIOUS` & live 5-eco `data/offline_osv.json`.
 - **Deep IaC checks (`backend/hybrid_detection.py` + `_bundled/`):** added exposed DB/admin ports (`0.0.0.0:5432/3306/27017/6379/9200/22` in Compose/YAML), wildcard IAM `Action`/`Resource: "*"`, and Dockerfile `chmod 777` (`CWE-250`/`CWE-732` templates in `fixes.py`).
 - **Single-file `--file` taint:** enabled intra-file Python/JS/Go taint in `--file` mode for VS Code on-save squigglies.

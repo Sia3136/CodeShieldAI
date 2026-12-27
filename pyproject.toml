@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "codeshield"
-version = "3.4.0"
-description = "Offline vulnerability and secret scanner with Git hooks, cross-file taint tracing, and calibrated Qwen2.5-Coder ONNX INT8 models (C/C++ & Java)"
+version = "4.5.0"
+description = "Offline vulnerability and secret scanner with Git history audits, 5-eco OSV + lockfiles, cross-file taint (Python/JS/Go), Rust/Go/Java/C++ rules & AST, and calibrated Qwen2.5-Coder ONNX INT8 models"
 requires-python = ">=3.10"
 dependencies = [
     "numpy",

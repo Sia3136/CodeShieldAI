@@ -1,6 +1,6 @@
-# CodeShieldAI — Local-First Offline Security Scanner (`v4.2`)
+# CodeShieldAI — Local-First Offline Security Scanner (`v4.5`)
 
-**CodeShield** is a **100% offline-capable CLI, Git-hook, VS Code, and CI/CD security scanner** (with a self-hosted React + FastAPI web dashboard) that detects **secrets (including past Git history), vulnerable dependencies across 5 ecosystems, unsafe ZIP/TAR archives & binaries, multi-language rules (Python, JS/TS, Java, Go, Rust, C/C++, PHP, C#, Ruby, IaC), cross-file Python & JS/TS taint flows, and calibrated `Qwen2.5-Coder-1.5B` INT8 ONNX risk models for C/C++ and Java**.
+**CodeShield** is a **100% offline-capable CLI, Git-hook, VS Code, and CI/CD security scanner** (with a self-hosted React + FastAPI web dashboard) that detects **secrets (including past Git history), vulnerable dependencies & transitive lockfiles across 5 ecosystems, unsafe ZIP/TAR archives & binaries, multi-language rules (Python, JS/TS, Java, Go, Rust, C/C++, PHP, C#, Ruby, IaC/K8s/Terraform/Docker), cross-file Python/JS/Go taint flows (including `--file` intra-file taint), Tree-sitter AST parsing (C/C++/Java/Go/Rust), and calibrated `Qwen2.5-Coder-1.5B` INT8 ONNX risk models for C/C++ and Java**.
 
 - **Published GitHub Releases:** `v1.0.0` → `v2.8.0` → `v3.4.0` *(releases published per completed major version)*
 - **Docs:** [logs.md](logs.md) · [plan.md](plan.md) · [CHANGELOG.md](CHANGELOG.md) · [docs/LIMITATIONS.md](docs/LIMITATIONS.md) · [docs/v4-plan.md](docs/v4-plan.md) · [docs/self-hosting.md](docs/self-hosting.md) · [`reports/`](reports/)
