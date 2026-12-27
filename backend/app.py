@@ -22,6 +22,21 @@ from github_auth import generate_oauth_url, exchange_code_for_token as github_ex
 from google_auth import generate_google_oauth_url, exchange_code_for_token as google_exchange_code, GoogleAuthError
 from hybrid_detection import rule_based_scan, compute_weighted_risk, merge_findings
 from repo_scanner import RepositoryScanner, parse_github_url, RepositoryScannerError
+from jobs import JobManager
+
+# Optional Sentry error tracking (activates only when SENTRY_DSN is set and sentry-sdk is installed)
+_SENTRY_ENABLED = False
+_SENTRY_DSN = os.getenv("SENTRY_DSN", "").strip()
+if _SENTRY_DSN:
+    try:
+        import sentry_sdk
+        sentry_sdk.init(dsn=_SENTRY_DSN, traces_sample_rate=float(os.getenv("SENTRY_TRACES_SAMPLE_RATE", "0.1")))
+        _SENTRY_ENABLED = True
+        print("[SENTRY] Initialized error monitoring.")
+    except ImportError:
+        print("[SENTRY] SENTRY_DSN set but sentry-sdk not installed; continuing without Sentry.")
+
+_JOB_MANAGER = JobManager()
 
 import sys
 import time
@@ -578,16 +593,24 @@ app.router.lifespan_context = lifespan
 @app.get("/")
 def root():
     db_status = "Connected" if scans_collection is not None else "Not connected"
-    return {"message": "CodeShield AI Backend", "version": "5.1.0", "db_status": db_status}
+    return {
+        "message": "CodeShield AI Backend",
+        "version": "5.2.0",
+        "db_status": db_status,
+        "job_backend": _JOB_MANAGER.backend_name,
+        "sentry_enabled": _SENTRY_ENABLED,
+    }
 
 
 @app.get("/health")
 def health():
     return {
         "status": "ok",
-        "version": "5.1.0",
+        "version": "5.2.0",
         "uptime_s": round(time.time() - _START_TIME, 1),
         "db_connected": scans_collection is not None,
+        "job_backend": _JOB_MANAGER.backend_name,
+        "sentry_enabled": _SENTRY_ENABLED,
     }
 
 
@@ -910,6 +933,91 @@ async def get_repo_scan(scan_id: str):
     scan = repository_scans_collection.find_one({"scan_id": scan_id}, {"_id": 0})
     if not scan: raise HTTPException(status_code=404, detail="Scan not found")
     return scan
+
+
+def _execute_repo_scan_sync(request: RepositoryScanRequest, user_email: Optional[str]) -> Dict[str, Any]:
+    from collections import defaultdict
+    from codeshield.scanner import run_scan
+
+    scan_id = str(uuid.uuid4())
+    repo_info = parse_github_url(request.repo_url)
+    with RepositoryScanner() as scanner:
+        clone_path = scanner.clone_repository(request.repo_url, branch=request.branch, access_token=request.access_token)
+        cs_res = run_scan(
+            mode="all",
+            repo_root=Path(clone_path),
+            use_model=bool(request.use_model),
+            smart_ml=bool(request.smart_ml),
+            skip_tests=bool(request.skip_tests),
+            skip_examples=bool(request.skip_examples),
+            time_limit_s=120.0,
+        )
+        by_file: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+        for f in cs_res["findings"]:
+            by_file[f.get("file", "unknown")].append(f)
+        file_results = []
+        for fpath, items in sorted(by_file.items()):
+            score = _risk_score_from_findings(items)
+            file_results.append({
+                "file_path": fpath,
+                "status": "scanned",
+                "risk_score": score,
+                "severity": get_severity(score),
+                "vulnerable": True,
+                "highlights": [_format_finding_as_highlight(i) for i in items],
+                "suggested_fix": items[0].get("fix", "") if items else "",
+            })
+        overall_risk = _risk_score_from_findings(cs_res["findings"]) if cs_res["findings"] else 0.0
+        result = {
+            "scan_id": scan_id,
+            "repository": repo_info["full_name"],
+            "branch": request.branch,
+            "scan_time": datetime.utcnow().isoformat(),
+            "total_files": cs_res["files_scanned"],
+            "scanned_files": cs_res["files_scanned"],
+            "vulnerable_files": len(file_results),
+            "overall_risk_score": overall_risk,
+            "decision": cs_res["decision"],
+            "findings": cs_res["findings"],
+            "suppressed_count": cs_res["suppressed_count"],
+            "unscanned": cs_res["unscanned"],
+            "duration_s": cs_res["duration_s"],
+            "model_used": "CodeShield-Rules + Smart-ML" if request.use_model else "CodeShield-Rules (0 ML)",
+            "file_results": file_results,
+            "status": "completed",
+            "user_email": user_email,
+        }
+        if repository_scans_collection is not None:
+            repository_scans_collection.insert_one(result.copy())
+        return result
+
+
+@app.post("/scan/repository/async")
+async def scan_repository_async(request: RepositoryScanRequest, token: Optional[str] = Query(None), http_req: Request = None):
+    """Queue a repository scan asynchronously and return `job_id` immediately (avoids proxy timeouts)."""
+    _enforce_rate_limit(http_req, "repo_scan", REPO_RATE_LIMIT_RPM)
+    repo_info = parse_github_url(request.repo_url)
+    user_email = None
+    if token:
+        try:
+            user_email = verify_token(token)
+        except Exception:
+            pass
+    _METRICS["scans_repository_total"] += 1
+    job_id = _JOB_MANAGER.submit(
+        lambda: _execute_repo_scan_sync(request, user_email),
+        meta={"repository": repo_info["full_name"], "branch": request.branch},
+    )
+    return {"job_id": job_id, "status": "queued", "backend": _JOB_MANAGER.backend_name}
+
+
+@app.get("/jobs/{job_id}")
+async def get_job_status(job_id: str):
+    """Poll status/result of an async repository scan job."""
+    job = _JOB_MANAGER.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found or expired.")
+    return job
 
 
 # ── Auth Endpoints ──

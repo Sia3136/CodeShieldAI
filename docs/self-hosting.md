@@ -47,7 +47,19 @@ python -m codeshield download-models --verify-sha256 models/SHA256SUMS
 python -m codeshield update-db --from-release
 ```
 
-## 4. Direct Bare-Metal Development
+## 4. Split Cloud Deploy (`Fly.io` + `Modal`)
+- **Always-on deterministic API (`fly.toml`):** `fly launch --no-deploy && fly deploy` (uses `Dockerfile` target `backend`, `1 GB` RAM, `/health`, `GET /metrics`, async `/scan/repository/async`, optional `REDIS_URL`, `DATABASE_URL`, and `SENTRY_DSN`).
+- **Scale-to-zero ONNX ML (`backend/modal_worker.py`):**
+  ```bash
+  pip install modal && modal setup
+  modal volume create codeshield-models
+  modal volume put codeshield-models models/qwen_v2_5_onnx /qwen_v2_5_onnx
+  modal volume put codeshield-models models/qwen_v3_2_java_onnx /qwen_v3_2_java_onnx
+  modal volume put codeshield-models models/fp_triage_v4_4_onnx /fp_triage_v4_4_onnx
+  modal deploy backend/modal_worker.py
+  ```
+
+## 5. Direct Bare-Metal Development
 1. **Backend:** `uvicorn backend.app:app --host 127.0.0.1 --port 8000`
 2. **Frontend:** `cd frontend && VITE_API_URL=http://127.0.0.1:8000 npm run dev`
 3. **Hooks:** `python -m codeshield init`

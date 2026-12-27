@@ -52,3 +52,6 @@ jobs:
 
       - name: Run v5.1 SHA256 supply-chain, SSRF & production infra suite
         run: python codeshield/tests/test_v5_1_supply_chain_and_ssrf.py
+
+      - name: Run v5.2 cloud configs, async job queue & SQLAlchemy storage suite
+        run: python codeshield/tests/test_v5_2_cloud_and_jobs.py

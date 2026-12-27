@@ -1,6 +1,6 @@
 # CodeShield v2: version-wise plan
 
-> **Current Status:** `v1.0.0` ✅ · `v2.0.0`–`v2.8.0` ✅ · `v3.1.0`–`v3.4.0` ✅ · `v4.5.0` ✅ (Release live) · **`v5.1` ✅ Phase 1 + API Hardening Implemented (10/10 CI suites: Docker, Caddy, `action.yml`, SHA256SUMS, weekly OSV cron, PyPI OIDC, SSRF/rate-limit/token-redaction + `/metrics`).** See [logs.md](logs.md), [CHANGELOG.md](CHANGELOG.md), [docs/LIMITATIONS.md](docs/LIMITATIONS.md), and `reports/`.
+> **Current Status:** `v1.0.0` ✅ · `v2.0.0`–`v2.8.0` ✅ · `v3.1.0`–`v3.4.0` ✅ · `v4.5.0` ✅ (Release live) · **`v5.1`–`v5.2` ✅ All Code Complete (11/11 CI suites: Docker/Caddy, `fly.toml`, Modal worker, `action.yml`, SHA256SUMS, weekly OSV cron, PyPI OIDC, SSRF/rate-limit, async `JobManager`, Postgres/SQLite storage, Sentry hook, `/metrics`).** See [logs.md](logs.md), [CHANGELOG.md](CHANGELOG.md), [docs/LIMITATIONS.md](docs/LIMITATIONS.md), and `reports/`.
 
 ## The product
 
@@ -296,7 +296,9 @@ See the full actionable breakdown in [docs/v4-plan.md](docs/v4-plan.md) and benc
    - Fixed SSRF, DNS-rebinding, Git option/hook injection, oversized-clone disk exhaustion (`50 MB` cap), and **plaintext `access_token` log leak** in `backend/repo_scanner.py`.
    - Added sliding-window per-IP rate limiting (`429`), `512 KB` snippet cap (`413`), `/health`, and `/metrics` (Prometheus exposition for Grafana Cloud) in `backend/app.py`.
    - Added `codeshield/tests/test_v5_1_supply_chain_and_ssrf.py` (**10/10 offline CI suites PASS**).
-3. **⏳ Phase 2b & 3 (Cloud Deploy & Async Scale — Next when deploying):**
-   - Deploy deterministic `Dockerfile` (`backend` target) to **Fly.io** behind **Cloudflare** + optional **Modal** serverless worker for on-demand Qwen `1.5B`/`0.5B` ONNX inference.
-   - Add **`Arq` + `Redis`** async scan job queue (`POST → job_id`) + **Sentry** DSN + consolidate hosted DB from MongoDB to **Postgres** (keeping **SQLite** for local CLI/VS Code).
+3. **✅ Phase 2b & 3 (`v5.2` — DONE!):**
+   - `fly.toml` (Fly.io deterministic backend, `1 GB` RAM, `/health` check) + `backend/modal_worker.py` (scale-to-zero Modal ONNX worker for `c_cpp`, `java`, `fp_triage` on persistent `/models` volume).
+   - `backend/jobs.py` (`POST /scan/repository/async` + `GET /jobs/{job_id}`, bounded concurrency, optional `REDIS_URL` with in-memory TTL fallback).
+   - `backend/storage.py` (SQLAlchemy 2.x supporting `DATABASE_URL` Postgres or local SQLite) + optional `SENTRY_DSN` hook in `backend/app.py`.
+   - `codeshield/tests/test_v5_2_cloud_and_jobs.py` (**11/11 offline CI suites PASS**). *(Actual cloud account deploy `fly deploy` / `modal deploy` happens whenever you choose to publish live.)*
 

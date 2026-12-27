@@ -1,4 +1,4 @@
-# CodeShieldAI — Local-First Offline Security Scanner (`v5.1`)
+# CodeShieldAI — Local-First Offline Security Scanner (`v5.2`)
 
 **CodeShield** is a **100% offline-capable CLI, Git-hook, VS Code, and CI/CD security scanner** (with a self-hosted React + FastAPI web dashboard) that detects **secrets (including past Git history), vulnerable dependencies & transitive lockfiles across 5 ecosystems, unsafe ZIP/TAR archives & binaries, multi-language rules (Python, JS/TS, Java, Go, Rust, C/C++, PHP, C#, Ruby, IaC/K8s/Terraform/Docker), cross-file Python/JS/Go taint flows (including `--file` intra-file taint), Tree-sitter AST parsing (C/C++/Java/Go/Rust), and calibrated `Qwen2.5-Coder-1.5B` INT8 ONNX risk models for C/C++ and Java**.
 
@@ -84,7 +84,7 @@ python -m codeshield download-models --verify-sha256 models/SHA256SUMS
 python -m codeshield update-db --from-release
 ```
 
-### Offline Verification Suite (`10/10` in GitHub Actions CI)
+### Offline Verification Suite (`11/11` in GitHub Actions CI)
 ```bash
 python codeshield/tests/test_v2_6_offline.py
 python codeshield/tests/test_v2_7_pr_scan.py
@@ -96,15 +96,16 @@ python codeshield/tests/test_v4_3_ast_taint_rules.py
 python codeshield/tests/test_v4_4_idor_and_orm.py
 python codeshield/tests/test_v4_5_lockfiles_iac_triage.py
 python codeshield/tests/test_v5_1_supply_chain_and_ssrf.py
+python codeshield/tests/test_v5_2_cloud_and_jobs.py
 ```
 
 ---
 
 ## Repo Layout
 - `codeshield/` — standalone CLI & scanner (`_bundled/`, `deps.py`, `gates.py`, `taint_python.py`, `taint_js.py`, `taint_go.py`, `triage.py`, `model_onnx.py`, `tests/`)
-- `backend/` — SSRF-hardened FastAPI server (`/scan`, `/scan/compare`, `/models/benchmarks`, `/scan/repository`, `/health`, `/metrics`)
+- `backend/` — SSRF-hardened FastAPI server (`/scan`, `/scan/compare`, `/models/benchmarks`, `/scan/repository`, `/scan/repository/async`, `/jobs/{id}`, `/health`, `/metrics`), `jobs.py`, `storage.py` (Postgres/SQLite), `modal_worker.py`
 - `frontend/` — React + Vite dashboard (model comparison UI)
 - `ml/` — training, eval, ONNX export, Tree-sitter C/C++/Java/Go/Rust parser
 - `vscode-extension/` — local on-save inline diagnostics
-- `Dockerfile`, `docker-compose.yml`, `Caddyfile`, `action.yml` — production container, self-hosted TLS stack & GitHub Action
+- `Dockerfile`, `docker-compose.yml`, `Caddyfile`, `fly.toml`, `action.yml` — production container, Fly.io, self-hosted TLS stack & GitHub Action
 - `docs/`, `reports/`, `notebooks/`, `scripts/`, `config/`

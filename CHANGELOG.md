@@ -4,6 +4,21 @@ All notable releases of **CodeShieldAI** are documented here. GitHub Releases ar
 
 ---
 
+## CodeShield v5.2 (In Development — Unreleased)
+**Date:** 2026-12-28
+
+- **Cloud Split Deployment (`fly.toml`, `backend/modal_worker.py`):**
+  - `fly.toml`: Fly.io config for the lightweight deterministic backend (`Dockerfile` target `backend`, `1 GB` RAM, `/health` check, auto-stop).
+  - `backend/modal_worker.py`: scale-to-zero Modal serverless worker for `c_cpp` (`2.41 GB`), `java` (`2.41 GB`), and `fp_triage` (`0.91 GB`) INT8 ONNX inference backed by a persistent `/models` volume (`score_local_onnx` testable offline).
+- **Async Scan Jobs (`backend/jobs.py`, `backend/app.py`):**
+  - Added `POST /scan/repository/async` and `GET /jobs/{job_id}` backed by a bounded `ThreadPoolExecutor` (`CODESHIELD_MAX_CONCURRENT_SCANS=2`) with optional `REDIS_URL` state sharing and clean in-memory TTL fallback.
+- **Dual Storage & Sentry (`backend/storage.py`, `backend/app.py`):**
+  - Added SQLAlchemy 2.x `ScanStorage` supporting **Postgres** (`DATABASE_URL` / `POSTGRES_DSN`) in production or local **SQLite** out of the box.
+  - Added optional `SENTRY_DSN` error-monitoring hook (no-op when unset).
+- **CI:** added `codeshield/tests/test_v5_2_cloud_and_jobs.py` (**11/11 offline suites PASS**).
+
+---
+
 ## CodeShield v5.1 (In Development — Unreleased)
 **Date:** 2026-12-27
 

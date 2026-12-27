@@ -534,3 +534,8 @@ Running log of what was built, measured, and discovered in each version.
     - Upgraded `codeshield/cli.py`: `download-models` now checks `c_cpp` (`2,423.7 MB`), `java` (`2,423.7 MB`), and `fp_triage` (`962.5 MB`) and supports `--write-sha256` / `--verify-sha256`; `update-db` writes `.sha256` and verifies `--from-release` before writing.
     - Hardened `backend/repo_scanner.py` & `backend/app.py`: caught and fixed missing URL/host validation + plaintext `access_token` log leak in `clone_repository()`; added DNS-rebinding/private-IP SSRF guard (`169.254.169.254`, `127.0.0.1`), disabled Git hooks/LFS/submodules/file-protocol, added `50 MB` clone cap, sliding-window rate limits (`429`), `512 KB` snippet cap (`413`), `/health`, and `/metrics` (Prometheus).
     - Added `codeshield/tests/test_v5_1_supply_chain_and_ssrf.py` (**10/10 offline CI suites PASS**).
+- **`v5.2` Cloud Configs, Async Job Queue, Dual Storage & Sentry Hook (2026-12-28):**
+  - Added `fly.toml` (Fly.io deterministic backend, `1 GB` RAM, `/health`) and `backend/modal_worker.py` (scale-to-zero Modal ONNX worker for `c_cpp`, `java`, `fp_triage` with persistent `/models` volume).
+  - Added `backend/jobs.py` (`POST /scan/repository/async` + `GET /jobs/{job_id}`, bounded worker pool, optional `REDIS_URL` with in-memory TTL fallback).
+  - Added `backend/storage.py` (SQLAlchemy 2.x supporting `DATABASE_URL` Postgres or local SQLite) + optional `SENTRY_DSN` hook in `backend/app.py`.
+  - Added `codeshield/tests/test_v5_2_cloud_and_jobs.py` (**11/11 offline CI suites PASS**). All `v5` code & infra artifacts are now complete — ready to deploy to Fly.io/Modal whenever desired!
