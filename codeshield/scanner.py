@@ -261,6 +261,9 @@ def run_scan(
     db_path: Path = Path(".codeshield/history.sqlite"),
     time_limit_s: float = 120.0,
     strict_threshold: bool = False,
+    triage: bool = False,
+    triage_model_dir: Path = Path("models/fp_triage_v4_4_onnx"),
+    triage_threshold: float = 0.35,
     targets_override: Optional[List[Tuple[str, bytes]]] = None,
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()
@@ -442,19 +445,28 @@ def run_scan(
             else:
                 unscanned.append({"file": rel_path, "reason": f"java model unavailable: {java_model.load_error}"})
 
-    # 5. Cross-file Python & JS/TS call graph & source-to-sink taint analysis
-    if len(py_files_for_taint) >= 1 and mode in ("range", "all"):
+    # 5. Cross-file & intra-file (`--file`) Python, JS/TS, and Go taint analysis
+    if len(py_files_for_taint) >= 1 and mode in ("range", "all", "file"):
         from .taint_python import analyze_python_files
         taint_res = analyze_python_files(py_files_for_taint)
         all_findings.extend(taint_res["findings"])
-    if len(js_files_for_taint) >= 1 and mode in ("range", "all"):
+    if len(js_files_for_taint) >= 1 and mode in ("range", "all", "file"):
         from .taint_js import analyze_js_files
         js_taint_res = analyze_js_files(js_files_for_taint)
         all_findings.extend(js_taint_res["findings"])
-    if len(go_files_for_taint) >= 1 and mode in ("range", "all"):
+    if len(go_files_for_taint) >= 1 and mode in ("range", "all", "file"):
         from .taint_go import analyze_go_files
         go_taint_res = analyze_go_files(go_files_for_taint)
         all_findings.extend(go_taint_res["findings"])
+
+    # 6. Optional FP-triage reranker on rule-engine hits (never downgrades secrets/archives/deps)
+    if triage:
+        from .triage import FpTriageReranker
+        reranker = FpTriageReranker(model_dir=triage_model_dir, threshold=triage_threshold)
+        if reranker.ensure_loaded():
+            all_findings = reranker.rerank_findings(all_findings, file_texts)
+        else:
+            print(f"[codeshield] warning: --triage skipped ({reranker.load_error})", file=sys.stderr)
 
     # Attach fingerprints and filter SQLite suppressions + inline `# codeshield: ignore`
     active_findings: List[Dict[str, Any]] = []

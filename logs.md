@@ -474,3 +474,13 @@ Running log of what was built, measured, and discovered in each version.
   - `test`: **`727`** alerts (`TP=87`, `FP=640`, **`12.0%` TP**)
   - Proves empirically why a fast **`Qwen2.5-Coder-0.5B` FP-triage reranker** (`notebooks/v4_4_fp_triage_t4x2.ipynb`, ~15–25 min T4 x2) is high ROI — 88%–90% of raw C/C++ + Java rule hits on unseen imbalanced code are FPs!
 - **CI:** added `codeshield/tests/test_v4_4_idor_and_orm.py` — **8/8 offline suites PASS.**
+
+---
+
+## v4.5 — Transitive Lockfiles, Deep IaC, `--file` Taint & `--triage` Scaffold (DONE)
+- **Lockfiles (`codeshield/deps.py`):** added `package-lock.json` (v2/v3 + v1), `poetry.lock`, `Cargo.lock`, and `go.sum` for transitive CVE detection against 5-eco `offline_osv.json`.
+- **Deep IaC (`hybrid_detection.py` + `_bundled/`):** added Compose exposed DB/admin ports (`0.0.0.0:5432/3306/27017/6379/9200/22`), wildcard IAM `Action`/`Resource: "*"`, Dockerfile `chmod 777`, and `CWE-250`/`CWE-732` fix templates.
+- **`--file` intra-file taint:** enabled Python/JS/Go taint in `--file` mode for VS Code on-save squigglies.
+- **`--triage` scaffold (`codeshield/triage.py`, `cli.py`, `scanner.py`):** ready for the `0.5B` reranker (protects secrets/archives/deps from ever being downgraded).
+- **Fixed Kaggle T4 x2 crash in `notebooks/v4_4_fp_triage_t4x2.ipynb`:** pinned single GPU (`CUDA_VISIBLE_DEVICES=0`) and disabled auto-loaded Triton `liger-kernels` (`use_liger_kernel=False`, `dtype=torch.float32` + `fp16=True`).
+- **CI:** added `codeshield/tests/test_v4_5_lockfiles_iac_triage.py` — **9/9 offline suites PASS.**

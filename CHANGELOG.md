@@ -4,6 +4,18 @@ All notable releases of **CodeShieldAI** are documented here. GitHub Releases ar
 
 ---
 
+## CodeShield v4.5 (In Development — Unreleased)
+**Date:** 2026-12-27
+
+- **Transitive lockfile parsing (`codeshield/deps.py`):** added `package-lock.json` (v2/v3 + v1), `poetry.lock`, `Cargo.lock`, and `go.sum` (deduplicated) checked against `KNOWN_MALICIOUS` & live 5-eco `data/offline_osv.json`.
+- **Deep IaC checks (`backend/hybrid_detection.py` + `_bundled/`):** added exposed DB/admin ports (`0.0.0.0:5432/3306/27017/6379/9200/22` in Compose/YAML), wildcard IAM `Action`/`Resource: "*"`, and Dockerfile `chmod 777` (`CWE-250`/`CWE-732` templates in `fixes.py`).
+- **Single-file `--file` taint:** enabled intra-file Python/JS/Go taint in `--file` mode for VS Code on-save squigglies.
+- **`--triage` reranker scaffold (`codeshield/triage.py`):** ready for the `v4.4` `0.5B` adapter/ONNX (never downgrades confirmed secrets, archive escapes, or malicious packages).
+- **Notebook fix:** fixed `notebooks/v4_4_fp_triage_t4x2.ipynb` (`CUDA_VISIBLE_DEVICES=0`, `use_liger_kernel=False`, `dtype=torch.float32` w/ `fp16=True` AMP) to prevent the `nn.DataParallel` + Triton/`liger-kernels` crash on T4 x2.
+- **CI:** added `codeshield/tests/test_v4_5_lockfiles_iac_triage.py` (**9/9 offline suites PASS**).
+
+---
+
 ## CodeShield v4.4 (In Development — Unreleased)
 **Date:** 2026-12-27
 

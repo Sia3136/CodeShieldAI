@@ -379,6 +379,14 @@ def _scan_iac(code: str, fname: str) -> List[Dict[str, Any]]:
                     "Restrict RBAC verbs to only what is needed (e.g., [get, list, watch])."
                 ))
 
+            # Exposed database/admin ports on 0.0.0.0 in Docker Compose
+            if re.search(r'0\.0\.0\.0:(5432|3306|27017|6379|9200|22)\b', stripped):
+                findings.append(_finding(
+                    "CWE-284", "Exposed Database/Admin Port on 0.0.0.0", "HIGH", i, stripped,
+                    "Binding database or admin ports to `0.0.0.0` exposes them beyond localhost.",
+                    "Bind to `127.0.0.1:<port>:<port>` or keep the service on an internal Docker network."
+                ))
+
     # ---- Terraform HCL ----
     if fname.endswith((".tf", ".hcl")):
         for i, line in enumerate(lines, 1):
@@ -433,6 +441,20 @@ def _scan_iac(code: str, fname: str) -> List[Dict[str, Any]]:
                     "Use `var.` variables with `sensitive = true`, or reference secrets from AWS Secrets Manager / Vault."
                 ))
 
+            # Wildcard IAM actions or resources
+            if re.search(r'(?:actions|"Action")\s*[:=]\s*\[?\s*["\']\*["\']', stripped, re.IGNORECASE):
+                findings.append(_finding(
+                    "CWE-250", "Wildcard IAM Action (`*`)", "HIGH", i, stripped,
+                    "Granting wildcard IAM actions violates least privilege and allows broad account takeover.",
+                    "Enumerate only the exact IAM actions required by the workload."
+                ))
+            if re.search(r'(?:resources|"Resource")\s*[:=]\s*\[?\s*["\']\*["\']', stripped, re.IGNORECASE):
+                findings.append(_finding(
+                    "CWE-250", "Wildcard IAM Resource (`*`)", "MEDIUM", i, stripped,
+                    "Scoping IAM permissions to `*` grants access across all resources.",
+                    "Restrict IAM resources to specific ARNs."
+                ))
+
     # ---- Dockerfile ----
     if "dockerfile" in fname or fname.endswith(".dockerfile"):
         for i, line in enumerate(lines, 1):
@@ -464,6 +486,13 @@ def _scan_iac(code: str, fname: str) -> List[Dict[str, Any]]:
                     "CWE-284", "Privileged Docker Run in Dockerfile", "CRITICAL", i, stripped,
                     "Running with --privileged gives the container full host access.",
                     "Remove --privileged. Use specific capabilities with --cap-add only if necessary."
+                ))
+
+            if re.search(r'\bchmod\s+(?:-R\s+)?777\b', stripped):
+                findings.append(_finding(
+                    "CWE-732", "Overly Permissive File Mode (chmod 777)", "HIGH", i, stripped,
+                    "`chmod 777` makes files world-readable, writable, and executable.",
+                    "Use least-privilege permissions (e.g., `750` for dirs, `640` for files)."
                 ))
 
     return findings

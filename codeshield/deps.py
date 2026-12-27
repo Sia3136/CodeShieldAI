@@ -335,6 +335,116 @@ def parse_composer_json(code: str) -> List[Dict[str, Any]]:
 _JSON_CACHE: Dict[str, Tuple[float, Any]] = {}
 
 
+def parse_package_lock_json(code: str) -> List[Dict[str, Any]]:
+    """Parse npm package-lock.json (v2/v3 `packages` and v1 `dependencies`) for transitive CVEs."""
+    deps: List[Dict[str, Any]] = []
+    seen: Set[Tuple[str, str]] = set()
+    try:
+        data = json.loads(code)
+    except json.JSONDecodeError:
+        return deps
+
+    pkgs = data.get("packages")
+    if isinstance(pkgs, dict):
+        for path_key, info in pkgs.items():
+            if not path_key or not isinstance(info, dict):
+                continue
+            ver = str(info.get("version") or "").strip()
+            if not ver or "node_modules/" not in path_key:
+                continue
+            name = path_key.rsplit("node_modules/", 1)[-1].lower()
+            if (name, ver) not in seen:
+                seen.add((name, ver))
+                deps.append({"ecosystem": "npm", "name": name, "version": ver, "line": 1, "raw": f"{name}@{ver}"})
+
+    if not deps:
+        raw_deps = data.get("dependencies")
+        if isinstance(raw_deps, dict):
+            def _walk(node: Dict[str, Any]) -> None:
+                for name, info in node.items():
+                    if not isinstance(info, dict):
+                        continue
+                    ver = str(info.get("version") or "").strip()
+                    nlow = name.lower()
+                    if ver and (nlow, ver) not in seen:
+                        seen.add((nlow, ver))
+                        deps.append({"ecosystem": "npm", "name": nlow, "version": ver, "line": 1, "raw": f"{name}@{ver}"})
+                    if isinstance(info.get("dependencies"), dict):
+                        _walk(info["dependencies"])
+            _walk(raw_deps)
+    return deps
+
+
+def _parse_toml_lock_blocks(code: str, ecosystem: str) -> List[Dict[str, Any]]:
+    """Parse `[[package]]` blocks used identically by both `poetry.lock` and `Cargo.lock`."""
+    deps: List[Dict[str, Any]] = []
+    cur_name = ""
+    cur_ver = ""
+    cur_line = 1
+    in_pkg = False
+
+    def _flush() -> None:
+        if cur_name and cur_ver:
+            deps.append({
+                "ecosystem": ecosystem,
+                "name": cur_name.lower(),
+                "version": cur_ver,
+                "line": cur_line,
+                "raw": f"{cur_name}=={cur_ver}" if ecosystem == "PyPI" else f"{cur_name}@{cur_ver}",
+            })
+
+    for lineno, line in enumerate(code.splitlines(), start=1):
+        s = line.strip()
+        if s == "[[package]]":
+            if in_pkg:
+                _flush()
+            in_pkg = True
+            cur_name = ""
+            cur_ver = ""
+            cur_line = lineno
+            continue
+        if in_pkg and s.startswith("["):
+            _flush()
+            in_pkg = False
+            continue
+        if not in_pkg:
+            continue
+        m_n = re.match(r"""^name\s*=\s*["']([^"']+)["']""", s)
+        if m_n:
+            cur_name = m_n.group(1)
+        m_v = re.match(r"""^version\s*=\s*["']([^"']+)["']""", s)
+        if m_v:
+            cur_ver = m_v.group(1)
+    if in_pkg:
+        _flush()
+    return deps
+
+
+def parse_poetry_lock(code: str) -> List[Dict[str, Any]]:
+    return _parse_toml_lock_blocks(code, "PyPI")
+
+
+def parse_cargo_lock(code: str) -> List[Dict[str, Any]]:
+    return _parse_toml_lock_blocks(code, "crates.io")
+
+
+def parse_go_sum(code: str) -> List[Dict[str, Any]]:
+    """Parse Go `go.sum`, deduplicating `/go.mod` hash entries."""
+    deps: List[Dict[str, Any]] = []
+    seen: Set[Tuple[str, str]] = set()
+    for lineno, line in enumerate(code.splitlines(), start=1):
+        parts = line.strip().split()
+        if len(parts) < 2:
+            continue
+        name = parts[0].lower()
+        ver = parts[1].split("/go.mod", 1)[0].strip()
+        if (name, ver) in seen:
+            continue
+        seen.add((name, ver))
+        deps.append({"ecosystem": "Go", "name": name, "version": ver, "line": lineno, "raw": f"{name} {ver}"})
+    return deps
+
+
 def _load_json_optional(path: Optional[Path]) -> Any:
     if path and path.exists():
         try:
@@ -364,6 +474,14 @@ def scan_dependencies(
         deps = parse_pyproject_toml(code)
     elif base == "package.json":
         deps = parse_package_json(code)
+    elif base == "package-lock.json":
+        deps = parse_package_lock_json(code)
+    elif base == "poetry.lock":
+        deps = parse_poetry_lock(code)
+    elif base == "cargo.lock":
+        deps = parse_cargo_lock(code)
+    elif base == "go.sum":
+        deps = parse_go_sum(code)
     elif base == "pom.xml":
         deps = parse_pom_xml(code)
     elif base in {"build.gradle", "build.gradle.kts"}:

@@ -241,4 +241,9 @@ See the full actionable breakdown in [docs/v4-plan.md](docs/v4-plan.md) and benc
   - ✅ Java Spring `@Query` & `JdbcTemplate` SQLi (`CWE-89`) + `CWE-862` IDOR/missing-auth route hints (Spring, FastAPI/Flask, Express) + `CWE-639`/`CWE-862` fix templates.
   - ✅ FP-triage reranker pipeline: `ml/build_fp_triage_dataset.py` generated leak-free `data/fp_triage_v4_4/` (`train=1,152`, `valid=869`, `test=727`, `9.8%–12.0%` TP on real imbalanced splits) + `notebooks/v4_4_fp_triage_t4x2.ipynb` (~15–25 min Kaggle T4 x2).
   - ✅ `codeshield/tests/test_v4_4_idor_and_orm.py` (**8/8 CI suites PASS**).
-- **Ready to run next (Kaggle GPU):** upload `data/fp_triage_v4_4/` and run `notebooks/v4_4_fp_triage_t4x2.ipynb` (~15–25 min) to train the fast `0.5B` FP-triage reranker!
+- **Ready to run next (Kaggle GPU):** upload `data/fp_triage_v4_4/` and run `notebooks/v4_4_fp_triage_t4x2.ipynb` (~10–15 min, single T4 fix applied!) to train the fast `0.5B` FP-triage reranker!
+- **`v4.5` (CPU-only upgrades — DONE!):**
+  - ✅ Transitive lockfiles (`package-lock.json`, `poetry.lock`, `Cargo.lock`, `go.sum` in `deps.py`).
+  - ✅ Deep IaC (exposed DB/admin ports, wildcard IAM `*`, Dockerfile `chmod 777`, `CWE-250`/`732` fixes).
+  - ✅ Intra-file taint enabled in `--file` mode (VS Code on-save) + `--triage` reranker scaffold (`codeshield/triage.py`).
+  - ✅ `codeshield/tests/test_v4_5_lockfiles_iac_triage.py` (**9/9 CI suites PASS**).

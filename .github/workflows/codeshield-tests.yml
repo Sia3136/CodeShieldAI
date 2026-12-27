@@ -46,3 +46,6 @@ jobs:
 
       - name: Run v4.4 Java ORM SQLi & IDOR route hint suite
         run: python codeshield/tests/test_v4_4_idor_and_orm.py
+
+      - name: Run v4.5 lockfiles, deep IaC, --file taint & --triage suite
+        run: python codeshield/tests/test_v4_5_lockfiles_iac_triage.py
