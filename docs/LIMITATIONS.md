@@ -79,7 +79,7 @@ _(`*` = `--skip-tests` / `--skip-examples` used. `logicalhacking/DVJA` returned 
 6. **Past-push *vulnerability* (non-secret) auditing:** `codeshield scan --history` catches **leaked secrets** from earlier commits (even deleted ones), whereas older code vulnerabilities are found by `codeshield scan --all`.
 
 ### Missing Vulnerability Classes (Roadmap)
-- **Full FP-triage threshold calibration & prior shift (`v4.4`):** `models/fp_triage_v4_4_onnx/` (`907 MB` `MatMulNBits` INT8) works offline (`6.3s` load, `2.42s/sample` at 8 threads), but because `train.jsonl` is `59.8%` TP while `valid`/`test` are `9.8%/12.0%` TP, uncalibrated `t=0.35` downgraded `0/25` hits on `cJSON` (`prob = 0.3812–0.8813`, median `0.7292`; fuzzer hit ranked lowest). Recall-guarded calibration (`recall >= 0.90`) is needed to lock the threshold; full `1,596`-sample calibration takes ~55–60 min on laptop CPU or ~45s on Kaggle T4.
+- **FP-triage reranker scope (`v4.4`):** `models/fp_triage_v4_4_onnx/` (`907 MB` `MatMulNBits` INT8) is calibrated at **`t = 0.425`** (`valid` `recall=91.8% / FP red=34.3%`; unseen `test` `recall=87.4% / FP red=28.0%`, `PR-AUC=0.3202`). Still opt-in (`--triage`) because `ROC-AUC=0.6684` is useful for prioritization/downgrading `BLOCK → WARN`, not silently suppressing alerts; `cJSON` pre-sized `sprintf/strcpy` still score high until trained with safe-pattern C negatives.
 - **IDOR / Broken Access Control (`CWE-639`, `CWE-862`):** Route-level `CWE-862` hints shipped in `v4.4`, but full multi-file ownership/authz dataflow is not yet modeled.
 - **CSRF (`CWE-352`)** & **Race Conditions / TOCTOU (`CWE-362`, `CWE-367`)**.
 - **Deep Kubernetes/S3 IaC** (public S3 policies, privileged K8s pods) beyond current Compose/IAM/Dockerfile rules.

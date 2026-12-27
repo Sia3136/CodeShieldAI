@@ -1,0 +1,25 @@
+{
+  "min_recall_target": 0.90,
+  "source": "Kaggle T4 PyTorch eval of trained fp_triage_v4_4 best_adapter (matches INT8 MatMulNBits ONNX export max_abs_diff=0.0989)",
+  "valid_locked": {
+    "threshold": 0.425,
+    "recall": 0.9176,
+    "fp_reduction": 0.3431,
+    "precision": 0.1315
+  },
+  "test": {
+    "threshold": 0.425,
+    "roc_auc": 0.6684,
+    "pr_auc": 0.3202,
+    "f1": 0.2436,
+    "recall": 0.8736,
+    "precision": 0.1415,
+    "fp_reduction": 0.2797,
+    "tp": 76,
+    "fn": 11,
+    "fp": 461,
+    "tn": 179
+  },
+  "prob_quantiles_valid": [0.2357, 0.3775, 0.5302, 0.6732, 0.7921],
+  "prob_quantiles_test": [0.2859, 0.4177, 0.5564, 0.7276, 0.8453]
+}

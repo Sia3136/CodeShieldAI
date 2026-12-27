@@ -510,3 +510,9 @@ Running log of what was built, measured, and discovered in each version.
   - Upgraded `codeshield/triage.py` & `ml/calibrate_fp_triage.py` to standalone `tokenizers` + `intra_op_num_threads=8`: load **`75s+ → 6.3s`**, CPU speed **`8.62s → 2.42s/sample` (`3.6×` speedup)**. `test_v4_5_lockfiles_iac_triage.py` PASS.
   - Live `cJSON --skip-tests --triage` (`t=0.35`, uncalibrated): `25` findings in `205.7s`, `prob = 0.3812–0.8813` (median `0.7292`), `0/25` downgraded due to `59.8% → 10%` class-prior shift (`fuzzing/cjson_read_fuzzer.c:62` ranked lowest at `0.3812`). Confirms full recall-guarded calibration (`valid.jsonl` + `test.jsonl`, `recall >= 0.90`) is required to lock the production threshold.
   - Verified `axios 1.23.0` offline-OSV note: all 5 matching GHSAs in `data/offline_osv.json` have open `introduced` ranges with no `fixed` version yet (not a bug in `version_matches_advisory`).
+- **`v4.4` FP-Triage Calibration LOCKED (`reports/v4_4_fp_triage_eval.{json,md}`, 2026-12-27):**
+  - Full `1,596`-alert recall-guarded calibration (`valid` recall ≥ 90%) on Kaggle T4 (after `!pip install -U peft; pip uninstall -y torchao`).
+  - Locked default threshold **`0.425`** in `codeshield/{triage,scanner,cli}.py` (replacing `0.35`):
+    - `valid` (`869`): `recall = 91.76%`, **`FP reduction = 34.31%`**, `quantiles = [0.236, 0.378, 0.530, 0.673, 0.792]`.
+    - Unseen **`test` (`727`)**: `ROC-AUC = 0.6684`, **`PR-AUC = 0.3202` (`2.7×` random)**, **`recall = 87.36%` (`76/87`)**, **`FP reduction = 27.97%` (`179/640` downgraded `BLOCK → WARN`)**, `F1 = 0.2436`, `quantiles = [0.286, 0.418, 0.556, 0.728, 0.845]`.
+  - On live `cJSON`, fuzzer alert `fuzzing/cjson_read_fuzzer.c:62` (`p=0.3812`) now cleanly sits below `0.425`. Ready for **`v4.5.0`** GitHub Release!

@@ -241,7 +241,7 @@ See the full actionable breakdown in [docs/v4-plan.md](docs/v4-plan.md) and benc
   - ✅ Java Spring `@Query` & `JdbcTemplate` SQLi (`CWE-89`) + `CWE-862` IDOR/missing-auth route hints (Spring, FastAPI/Flask, Express) + `CWE-639`/`CWE-862` fix templates.
   - ✅ FP-triage reranker pipeline: `ml/build_fp_triage_dataset.py` generated leak-free `data/fp_triage_v4_4/` (`train=1,152`, `valid=869`, `test=727`, `9.8%–12.0%` TP on real imbalanced splits) + `notebooks/v4_4_fp_triage_t4x2.ipynb` (~15–25 min Kaggle T4 x2).
   - ✅ `codeshield/tests/test_v4_4_idor_and_orm.py` (**8/8 CI suites PASS**).
-- **FP-Triage `0.5B` Reranker (TRAINED!):** `9m 52s` on 1× T4 (`reports/v4_4_fp_triage_train.md`): `valid PR-AUC=0.2735 / ROC-AUC=0.7165`, **unseen `test PR-AUC=0.3219` (`2.7×` random `0.1197`), `ROC-AUC=0.6684`, `F1=0.2495`**. Next: export via `notebooks/v4_4_export_fp_triage_cpu.ipynb` (~2–4 min CPU) → calibrate with `ml/calibrate_fp_triage.py`.
+- **FP-Triage `0.5B` Reranker (TRAINED, EXPORTED & CALIBRATED!):** `9m 52s` on 1× T4 + `119.5s` CPU ONNX export (`907 MB` `MatMulNBits` INT8 in `models/fp_triage_v4_4_onnx/`, `6.3s` load, `2.42s/sample` at 8 threads). Calibrated default threshold **`0.425`** (`reports/v4_4_fp_triage_eval.md`): `valid recall=91.8% / FP red=34.3%`; unseen **`test ROC-AUC=0.6684, PR-AUC=0.3202 (2.7× random), recall=87.4% (76/87), FP red=28.0% (179/640)`**. Ready for **`v4.5.0`** GitHub Release!
 - **`v4.5` (CPU-only upgrades — DONE!):**
   - ✅ Transitive lockfiles (`package-lock.json`, `poetry.lock`, `Cargo.lock`, `go.sum` in `deps.py`).
   - ✅ Deep IaC (exposed DB/admin ports, wildcard IAM `*`, Dockerfile `chmod 777`, `CWE-250`/`732` fixes).

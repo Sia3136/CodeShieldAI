@@ -263,7 +263,7 @@ def run_scan(
     strict_threshold: bool = False,
     triage: bool = False,
     triage_model_dir: Path = Path("models/fp_triage_v4_4_onnx"),
-    triage_threshold: float = 0.35,
+    triage_threshold: float = 0.425,
     targets_override: Optional[List[Tuple[str, bytes]]] = None,
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()

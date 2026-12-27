@@ -65,7 +65,7 @@ def _sigmoid(x: float) -> float:
 
 
 class FpTriageReranker:
-    def __init__(self, model_dir: Path = Path("models/fp_triage_v4_4_onnx"), threshold: float = 0.35):
+    def __init__(self, model_dir: Path = Path("models/fp_triage_v4_4_onnx"), threshold: float = 0.425):
         self.model_dir = Path(model_dir)
         self.model_path = self.model_dir / "model_int8_wo.onnx"
         self.tok_dir = self.model_dir / "tokenizer"

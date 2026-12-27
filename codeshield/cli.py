@@ -263,7 +263,7 @@ def main() -> None:
     p_scan.add_argument("--strict", action="store_true", help="Use strict FPR<=2%% threshold (0.82).")
     p_scan.add_argument("--triage", action="store_true", help="Run optional FP-triage reranker on rule hits.")
     p_scan.add_argument("--triage-model-dir", default="models/fp_triage_v4_4_onnx")
-    p_scan.add_argument("--triage-threshold", type=float, default=0.35)
+    p_scan.add_argument("--triage-threshold", type=float, default=0.425)
     p_scan.add_argument("--format", choices=["terminal", "json", "sarif", "pdf"], default="terminal")
     p_scan.add_argument("--out", default=None, help="Optional output file path.")
 
