@@ -94,7 +94,7 @@ try:
     app = modal.App("codeshield-onnx-inference")
     volume = modal.Volume.from_name("codeshield-models", create_if_missing=False)
     image = modal.Image.debian_slim(python_version="3.11").pip_install(
-        "numpy", "onnxruntime", "tokenizers", "fastapi[standard]"
+        "numpy", "onnxruntime", "tokenizers>=0.20,<1.0", "fastapi[standard]"
     )
 
     @app.cls(
