@@ -1,6 +1,6 @@
 # CodeShield v2: version-wise plan
 
-> **Current Status:** `v1.0.0` ✅ · `v2.0.0`–`v2.8.0` ✅ · `v3.1.0`–`v3.4.0` ✅ (Release live) · **`v4.1`–`v4.5.0` ✅ (9/9 CI suites; `v4.4` `0.5B` FP-triage training on Kaggle).** See [logs.md](logs.md), [CHANGELOG.md](CHANGELOG.md), [docs/LIMITATIONS.md](docs/LIMITATIONS.md), and `reports/`.
+> **Current Status:** `v1.0.0` ✅ · `v2.0.0`–`v2.8.0` ✅ · `v3.1.0`–`v3.4.0` ✅ · **`v4.5.0` ✅ (Release live; 9/9 CI suites; calibrated `0.5B` FP-triage ONNX at `t=0.425`)** · **`v5.0` Production & Infra Plan drafted below.** See [logs.md](logs.md), [CHANGELOG.md](CHANGELOG.md), [docs/LIMITATIONS.md](docs/LIMITATIONS.md), and `reports/`.
 
 ## The product
 
@@ -247,4 +247,47 @@ See the full actionable breakdown in [docs/v4-plan.md](docs/v4-plan.md) and benc
   - ✅ Deep IaC (exposed DB/admin ports, wildcard IAM `*`, Dockerfile `chmod 777`, `CWE-250`/`732` fixes).
   - ✅ Intra-file taint enabled in `--file` mode (VS Code on-save) + `--triage` reranker scaffold (`codeshield/triage.py`).
   - ✅ `codeshield/tests/test_v4_5_lockfiles_iac_triage.py` (**9/9 CI suites PASS**).
-  - ✅ Version synced to **`4.5.0`** (`rules-v4.5`), standalone `.whl` verified outside repo, `ml/calibrate_fp_triage.py` added, live lockfile/SSRF verification passed (`NodeGoat` `77` transitive OSV + `5` malicious; `mini-redis` `Cargo.lock` `6 → 11` OSV; `pygoat` `5` `python-taint` + `75` OSV).
+  - ✅ Version synced to **`4.5.0`** (`rules-v4.5`), standalone `.whl` verified outside repo, `ml/calibrate_fp_triage.py` added, live lockfile/SSRF verification passed (`NodeGoat` `77` transitive OSV + `5` malicious; `mini-redis` `Cargo.lock` `6 → 11` OSV; `pygoat` `5` `python-taint` + `75` OSV). **Published `v4.5.0` GitHub Release!**
+
+---
+
+## CodeShield v5.0 — Production Infrastructure, Distribution & Security Hardening Plan
+
+> **Architecture principle:** Keep **offline local CLI / Git hooks / VS Code / CI** as the primary product for developers (zero data leaves the machine, SQLite local store), while running a **lean split-tier hosted backend** for web demos, model comparisons, and team dashboards without paying 24/7 for idle `5.7 GB` ONNX RAM.
+
+### 5.1 — Hosting & Compute Split (`Fly.io` + `Modal` + Offline Install)
+| Component | Use Case in CodeShield | Why We Use It Here | Leaner Alternative / Notes |
+|---|---|---|---|
+| **Offline Installation** (`pip` / `.whl` / `vscode-extension`) | Developers run `codeshield init` & `codeshield scan` 100% locally on laptops and private CI runners. | Security-conscious teams refuse to upload proprietary source code to third-party servers. | Primary distribution path; zero cloud cost. |
+| **Fly.io** (`512 MB–1 GB` always-on FastAPI) | Hosts `backend/app.py` for instant deterministic scans (rules, secrets, 5-eco OSV, Python/JS/Go taint, auth, scan history). | Eliminates Hugging Face Spaces' 60–90s cold-start timeouts so the Vercel web app feels instant (`<500ms`). | **Railway** (simpler UI, slightly higher RAM cost) or **Hetzner VPS** (`$7–15/mo` if hosting all ONNX models on one box). |
+| **Modal** (Serverless ML worker) | Runs heavy `Qwen2.5-Coder-1.5B` (`c_cpp` `2.41 GB`, `java` `2.41 GB`) and `0.5B` FP-triage (`0.91 GB`) inference on demand. | Scales to zero when idle (pay per second of scan) while mounting a persistent model volume so we don't pay `$40+/mo` for an 8 GB RAM container 24/7. | **RunPod Serverless** / **Beam**, or skip serverless and put everything on one **8–16 GB Hetzner VPS** if traffic is steady. |
+| **Caddy** *(Self-hosted VPS only)* | Automatic HTTPS/TLS termination & reverse proxy in front of FastAPI (`docker-compose.yml`). | 5-line config with automatic Let's Encrypt certs for teams self-hosting CodeShield on an internal VM or raw VPS. | **Skip Caddy on Fly.io / Railway** — their edge proxy already terminates TLS automatically (adding Caddy inside Fly is redundant). |
+
+### 5.2 — Packaging, Distribution & Supply-Chain Trust
+| Component | Use Case in CodeShield | Why We Use It Here | Leaner Alternative / Notes |
+|---|---|---|---|
+| **PyPI Package** (`pip install codeshield-ai`) | One-command install of the `codeshield` CLI across Windows/macOS/Linux + `pipx run`. | Removes manual `.whl` downloads and makes pre-commit / CI setup 1 line. | Publish via GitHub Actions **Trusted Publishing (OIDC)** (no long-lived PyPI API tokens). |
+| **Docker Image** (`ghcr.io/sia3136/codeshield`) | Containerized CLI (`docker run --rm -v $PWD:/repo ...`) and reproducible `backend` deploy image. | Zero local Python / `tree-sitter` / compiler issues on any CI system (GitLab, Jenkins, Bitbucket, GitHub). | Multi-stage `python:3.11-slim` image (`<250 MB` without ONNX weights; optional `-ml` tag or runtime `download-models`). |
+| **GitHub Action Wrapper** (`action.yml`) | `uses: Sia3136/CodeShieldAI@v5` in any repo's `.github/workflows/`. | Cuts user CI integration to 3 lines of YAML with built-in SARIF upload to the GitHub Security tab. | High-ROI addition alongside Docker & PyPI. |
+| **Pre-built `SHA256SUMS` (& Cosign)** | Cryptographic checksums verified by `codeshield download-models`, `update-db`, and release wheels. | A security scanner **must not** blindly load unverified `.onnx` / `.whl` / `offline_osv.json` binaries (prevents MITM / tampered mirror attacks). | Start with strict `SHA256SUMS` verification in `cli.py`; add `cosign` keyless signing later. |
+| **Scheduled `offline_osv.json` Action** (weekly cron) | GitHub Action cron (`0 3 * * 1`) runs `scripts/update_offline_osv.py` across `PyPI`, `npm`, `Maven`, `Go`, `crates.io` and uploads the fresh snapshot + SHA256 to a `db-latest` release tag. | Keeps offline users protected against **newly disclosed CVEs** via `codeshield update-db` with zero manual maintenance. | Completely free on GitHub Actions public repos. |
+
+### 5.3 — Abuse Prevention, Async Queues & Sandboxing (Web API Security)
+| Component | Use Case in CodeShield | Why We Use It Here | Leaner Alternative / Notes |
+|---|---|---|---|
+| **Cloudflare + Rate Limits + Repo/File Caps** | Edge WAF/DDoS shield in front of the API + strict caps (`slowapi` per-IP/token rate limit, max payload `1 MB`, max repo clone size `50 MB`, `--depth 1`, file count & timeout caps). | **What it protects against:** (1) DDoS / bot floods racking up Modal/Fly bills, (2) **zip-bombs / 10 GB monorepo clones** exhausting disk & RAM, (3) regex/AST CPU exhaustion. | Cloudflare Free plan + `slowapi` (backed by Redis or in-memory) covers 99% of abuse at `$0`. |
+| **SSRF & Git Clone Hardening** | Allowlist `https://github.com/` / `gitlab.com/`, disable Git hooks/LFS/submodules (`--no-recurse-submodules`, `GIT_TERMINAL_PROMPT=0`), block private/link-local IPs (`127.0.0.1`, `169.254.169.254`, `10.0.0.0/8`). | `/scan/repository` clones user-supplied URLs — without URL/IP validation and disabled Git hooks, an attacker can probe cloud metadata (SSRF) or trigger RCE via malicious Git smudge/submodule configs. | Mandatory before exposing `/scan/repository` publicly. |
+| **Worker Sandboxing** | Run untrusted repo clones & scans inside isolated ephemeral containers/subprocesses (`--network=none` after clone, read-only rootfs, CPU/RAM `ulimit`, non-root user, auto-wiped `tmpfs`). | Even though CodeShield does static analysis (never executes target code), native parsers (`tree-sitter`, `onnxruntime`, `git`) parse untrusted bytes — containment prevents container escape or cross-tenant data leaks. | Modal sandboxes / Fly ephemeral Machines provide VM-level isolation out of the box. |
+| **Task Queue (`Arq` / `Celery` + `Redis`)** | Decouples `/scan/repository` and `/scan/compare` into `POST → job_id` + `GET /jobs/{id}` polling/SSE instead of blocking an HTTP worker for 30–120s. | Synchronous HTTP threads time out at Cloudflare/proxies (`30–100s`) and crash under 5 concurrent repo scans. Queue workers cap concurrency (`1–2` scans at a time) so RAM stays predictable. | **Prefer `Arq` + Upstash/Fly Redis over `Celery`** — `Arq` is async-native for FastAPI and ~10× lighter to configure than Celery; upgrade to Celery only if multi-queue routing grows complex. |
+
+### 5.4 — Dual Storage (`SQLite` + `Postgres`) & Observability
+| Component | Use Case in CodeShield | Why We Use It Here | Leaner Alternative / Notes |
+|---|---|---|---|
+| **SQLite (Local CLI) + Postgres (Hosted Web)** | Keep **SQLite** (`.codeshield/history.sqlite` & `scan_cache.sqlite`) for offline CLI/VS Code; use **Postgres** (replacing or alongside MongoDB) for hosted users, orgs, scan jobs, and audit logs. | SQLite needs zero setup on developer laptops, while Postgres handles concurrent multi-user writes, relational job/finding queries, and row-level org isolation cleanly in production. | **Note:** `backend/` currently uses MongoDB (`pymongo`) for user/history auth — either migrate hosted state cleanly to **Neon/Supabase Postgres** (`SQLAlchemy`/`asyncpg`) so we don't run *three* DB engines, or keep Mongo until ready to consolidate. |
+| **Sentry + Prometheus / Grafana Cloud** | **Sentry** captures unhandled Python/React exceptions & slow traces; **Prometheus metrics** (`/metrics`: scan duration, queue depth, OOM/timeouts, FP-triage latency, rule hit rates) visualize in **Grafana**. | Without metrics and crash alerts, silent scanner regressions, runaway queue backlogs, or broken OSV updates go unnoticed in production. | Use **Sentry Free + Grafana Cloud Free** (scrape `/metrics` or push OpenTelemetry) — **do not** self-host heavy Prometheus/Grafana containers on your small Fly.io app box. |
+
+### 5.5 — Recommended Phased Rollout Order (Don't Build Everything at Once!)
+1. **Phase 1 (Zero-cost distribution & trust):** `Dockerfile` + `.dockerignore` → `action.yml` GitHub Action → `SHA256SUMS` verification in `download-models`/`update-db` → weekly `offline_osv.json` GitHub Action cron → PyPI Trusted Publishing.
+2. **Phase 2 (Public API safety & hosting):** SSRF/repo-size/rate-limit hardening on `/scan/repository` → deploy deterministic FastAPI to **Fly.io** behind **Cloudflare** → connect **Modal** endpoint for on-demand Qwen `1.5B`/`0.5B` ONNX inference.
+3. **Phase 3 (Scale & observability):** `Arq` + `Redis` async scan jobs (`job_id`) → **Sentry** + `/metrics` (**Grafana Cloud**) → consolidate hosted DB on **Postgres** (keeping **SQLite** for local CLI) + optional self-hosted `docker-compose.yml` with **Caddy**.
+
