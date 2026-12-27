@@ -62,8 +62,10 @@ def score_local_onnx(models_root: Path, language: str, text: str, max_len: int =
             threshold = float(cal.get("default_warn_threshold", threshold))
 
     tok = Tokenizer.from_file(str(tok_path))
-    tok.enable_truncation(max_length=min(max_len, 768 if language == "fp_triage" else 2048))
+    cap = min(max_len, 768 if language == "fp_triage" else 2048)
     enc = tok.encode(text)
+    ids = enc.ids[:cap]
+    mask = enc.attention_mask[:cap]
 
     opts = ort.SessionOptions()
     opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
@@ -71,8 +73,8 @@ def score_local_onnx(models_root: Path, language: str, text: str, max_len: int =
     sess = ort.InferenceSession(str(model_path), sess_options=opts, providers=["CPUExecutionProvider"])
 
     logits = sess.run(None, {
-        "input_ids": np.array([enc.ids], dtype=np.int64),
-        "attention_mask": np.array([enc.attention_mask], dtype=np.int64),
+        "input_ids": np.array([ids], dtype=np.int64),
+        "attention_mask": np.array([mask], dtype=np.int64),
     })[0]
     margin = float(logits[0, 1] - logits[0, 0]) / max(0.05, temp)
     prob = round(_sigmoid(margin), 4)
@@ -82,7 +84,7 @@ def score_local_onnx(models_root: Path, language: str, text: str, max_len: int =
         "score": round(prob * 100.0, 2),
         "threshold": threshold,
         "flagged": bool(prob >= threshold),
-        "tokens": len(enc.ids),
+        "tokens": len(ids),
     }
 
 
@@ -153,11 +155,12 @@ try:
             max_len = max(16, min(int(payload.get("max_len", cap)), cap))
 
             tok, sess, temp, threshold = self._get_bundle(lang)
-            tok.enable_truncation(max_length=max_len)
             enc = tok.encode(text)
+            ids = enc.ids[:max_len]
+            mask = enc.attention_mask[:max_len]
             logits = sess.run(None, {
-                "input_ids": np.array([enc.ids], dtype=np.int64),
-                "attention_mask": np.array([enc.attention_mask], dtype=np.int64),
+                "input_ids": np.array([ids], dtype=np.int64),
+                "attention_mask": np.array([mask], dtype=np.int64),
             })[0]
             margin = float(logits[0, 1] - logits[0, 0]) / max(0.05, temp)
             prob = round(_sigmoid(margin), 4)
@@ -167,7 +170,7 @@ try:
                 "score": round(prob * 100.0, 2),
                 "threshold": threshold,
                 "flagged": bool(prob >= threshold),
-                "tokens": len(enc.ids),
+                "tokens": len(ids),
             }
 
 except ImportError:
