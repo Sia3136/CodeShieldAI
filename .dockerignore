@@ -7,6 +7,7 @@ __pycache__
 build
 dist
 models
+backend/models
 data
 frontend/node_modules
 frontend/dist
