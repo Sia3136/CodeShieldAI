@@ -75,7 +75,7 @@ def test_sqlalchemy_storage_sqlite():
 
 def test_cloud_deploy_configs():
     fly = (REPO_ROOT / "fly.toml").read_text(encoding="utf-8")
-    assert 'target = "backend"' in fly and 'path = "/health"' in fly and 'internal_port = 8000' in fly
+    assert 'build_target = "backend"' in fly and 'path = "/health"' in fly and 'internal_port = 8000' in fly
     assert MODEL_SUBDIRS == {
         "c_cpp": "qwen_v2_5_onnx",
         "java": "qwen_v3_2_java_onnx",
