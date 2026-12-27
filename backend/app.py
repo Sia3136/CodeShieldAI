@@ -1,5 +1,7 @@
+from collections import deque
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Body, HTTPException, Query
+from fastapi import FastAPI, Body, HTTPException, Query, Request
+from fastapi.responses import PlainTextResponse
 import os
 import torch
 from typing import Dict, Any
@@ -92,6 +94,53 @@ _QWEN_ONNX_PATHS = {
     "c_cpp": _REPO_ROOT / "models" / "qwen_v2_5_onnx",
     "java": _REPO_ROOT / "models" / "qwen_v3_2_java_onnx",
 }
+
+# ── Production Abuse Caps, Sliding-Window Rate Limiter & Prometheus Metrics (v5.1) ──
+MAX_SNIPPET_BYTES = int(os.getenv("CODESHIELD_MAX_SNIPPET_BYTES", "512000"))  # 512 KB cap
+SNIPPET_RATE_LIMIT_RPM = int(os.getenv("CODESHIELD_RATE_LIMIT_RPM", "60"))
+REPO_RATE_LIMIT_RPM = int(os.getenv("CODESHIELD_REPO_RATE_LIMIT_RPM", "10"))
+_START_TIME = time.time()
+_RATE_BUCKETS: Dict[str, deque] = {}
+_METRICS: Dict[str, int] = {
+    "scans_snippet_total": 0,
+    "scans_compare_total": 0,
+    "scans_repository_total": 0,
+    "scans_repository_errors_total": 0,
+    "rate_limit_rejected_total": 0,
+    "payload_rejected_total": 0,
+}
+
+
+def _client_ip(req: Optional[Request]) -> str:
+    if req is None:
+        return "local"
+    xff = req.headers.get("cf-connecting-ip") or req.headers.get("x-forwarded-for")
+    if xff:
+        return xff.split(",")[0].strip()
+    return (req.client.host if req.client else "unknown") or "unknown"
+
+
+def _enforce_rate_limit(req: Optional[Request], scope: str, limit_rpm: int, window_s: float = 60.0) -> None:
+    if limit_rpm <= 0:
+        return
+    now = time.monotonic()
+    key = f"{scope}:{_client_ip(req)}"
+    dq = _RATE_BUCKETS.setdefault(key, deque())
+    while dq and (now - dq[0]) > window_s:
+        dq.popleft()
+    if len(dq) >= limit_rpm:
+        _METRICS["rate_limit_rejected_total"] += 1
+        raise HTTPException(status_code=429, detail=f"Rate limit exceeded ({limit_rpm} req/min for {scope}).")
+    dq.append(now)
+
+
+def _enforce_snippet_size(code: str) -> None:
+    if len(code.encode("utf-8", errors="ignore")) > MAX_SNIPPET_BYTES:
+        _METRICS["payload_rejected_total"] += 1
+        raise HTTPException(
+            status_code=413,
+            detail=f"Code snippet exceeds maximum size ({MAX_SNIPPET_BYTES // 1000} KB).",
+        )
 
 
 def _detect_qwen_lang(filename: str) -> Optional[str]:
@@ -529,7 +578,34 @@ app.router.lifespan_context = lifespan
 @app.get("/")
 def root():
     db_status = "Connected" if scans_collection is not None else "Not connected"
-    return {"message": "CodeShield AI Backend", "db_status": db_status}
+    return {"message": "CodeShield AI Backend", "version": "5.1.0", "db_status": db_status}
+
+
+@app.get("/health")
+def health():
+    return {
+        "status": "ok",
+        "version": "5.1.0",
+        "uptime_s": round(time.time() - _START_TIME, 1),
+        "db_connected": scans_collection is not None,
+    }
+
+
+@app.get("/metrics", response_class=PlainTextResponse)
+def prometheus_metrics():
+    """Prometheus text exposition endpoint (ready for Grafana Cloud / Fly.io scraping)."""
+    lines = [
+        "# HELP codeshield_uptime_seconds Process uptime in seconds.",
+        "# TYPE codeshield_uptime_seconds gauge",
+        f"codeshield_uptime_seconds {time.time() - _START_TIME:.2f}",
+    ]
+    for k, v in sorted(_METRICS.items()):
+        lines.append(f"# TYPE codeshield_{k} counter")
+        lines.append(f"codeshield_{k} {v}")
+    for lang, p in sorted(_QWEN_ONNX_PATHS.items()):
+        avail = 1 if (p / "model_int8_wo.onnx").exists() else 0
+        lines.append(f'codeshield_onnx_model_available{{language="{lang}"}} {avail}')
+    return "\n".join(lines) + "\n"
 
 @app.get("/models/benchmarks")
 def get_model_benchmarks():
@@ -544,14 +620,17 @@ def get_model_benchmarks():
 
 
 @app.post("/scan/compare")
-async def compare_models(request: CompareRequest):
+async def compare_models(request: CompareRequest, http_req: Request = None):
     """
     Compare CodeBERT, GraphCodeBERT, and calibrated Qwen2.5-Coder-1.5B INT8
     on the same snippet alongside unified CodeShield rules/secrets output.
     """
+    _enforce_rate_limit(http_req, "compare", SNIPPET_RATE_LIMIT_RPM)
     code = (request.code or "").strip()
     if not code:
         raise HTTPException(status_code=400, detail="Code snippet cannot be empty.")
+    _enforce_snippet_size(code)
+    _METRICS["scans_compare_total"] += 1
 
     cs_res = _run_codeshield_snippet(code, request.filename, use_model=False)
     unified_findings = [_format_finding_as_highlight(f) for f in cs_res["findings"]]
@@ -611,8 +690,11 @@ async def compare_models(request: CompareRequest):
 
 
 @app.post("/scan")
-async def scan_code(request: CodeRequest, token: str = None):
+async def scan_code(request: CodeRequest, token: str = None, http_req: Request = None):
+    _enforce_rate_limit(http_req, "scan", SNIPPET_RATE_LIMIT_RPM)
     code = (request.code or "").strip()
+    _enforce_snippet_size(code)
+    _METRICS["scans_snippet_total"] += 1
     selected_model = request.model or DEFAULT_MODEL
     filename = request.filename or "snippet"
 
@@ -741,12 +823,14 @@ def scan_single_file(file_info: Dict, model_name: str) -> Dict:
         return {"file_path": file_info["path"], "status": "error", "error": str(e)}
 
 @app.post("/scan/repository")
-async def scan_repository(request: RepositoryScanRequest, token: Optional[str] = Query(None)):
+async def scan_repository(request: RepositoryScanRequest, token: Optional[str] = Query(None), http_req: Request = None):
     """
     Fast whole-repository scan backed by unified `codeshield.scanner.run_scan`:
-    rules + redacted secrets + Python/JS cross-file taint + offline OSV deps + archive gates.
-    ML is opt-in (`use_model=True`) with 2-stage `smart_ml=True` keyword funnel.
+    rules + redacted secrets + Python/JS/Go cross-file taint + offline OSV deps + archive gates.
+    Hardened against SSRF, Git hook/option injection, token log leaks, and oversized clones.
     """
+    _enforce_rate_limit(http_req, "repo_scan", REPO_RATE_LIMIT_RPM)
+    _METRICS["scans_repository_total"] += 1
     scan_id = str(uuid.uuid4())
     user_email = None
     if token:
@@ -814,7 +898,10 @@ async def scan_repository(request: RepositoryScanRequest, token: Optional[str] =
                 repository_scans_collection.insert_one(scan_result.copy())
 
             return scan_result
+    except HTTPException:
+        raise
     except Exception as e:
+        _METRICS["scans_repository_errors_total"] += 1
         raise HTTPException(status_code=400, detail=str(e))
 
 @app.get("/scan/repository/{scan_id}")

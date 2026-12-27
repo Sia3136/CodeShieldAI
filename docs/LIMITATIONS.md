@@ -88,7 +88,9 @@ _(`*` = `--skip-tests` / `--skip-examples` used. `logicalhacking/DVJA` returned 
 
 ---
 
-## 4. Resolved Limitations (No Longer Open as of `v4.5`)
+## 4. Resolved Limitations (No Longer Open as of `v5.1`)
+- ~~Unvalidated `/scan/repository` Git URLs, token log leak & missing API caps~~ → Hardened `backend/repo_scanner.py` (HTTPS host allowlist, DNS/IP SSRF guard blocking `169.254.169.254`/loopback/private IPs, disabled Git hooks/LFS/submodules, `50 MB` clone cap, token redaction) + sliding-window rate limits, `512 KB` snippet cap, `/health` & `/metrics` in `backend/app.py`.
+- ~~No Docker image, reusable `action.yml`, SHA256 verification, or automated OSV refresh~~ → Added multi-stage non-root `Dockerfile`, `docker-compose.yml` + `Caddyfile`, `action.yml`, `SHA256SUMS` verification in `cli.py`, weekly `update-offline-osv.yml` cron, and `publish-pypi.yml` (OIDC).
 - ~~Manifest + lockfile duplicate `offline-osv` hits (`go.mod` + `go.sum`)~~ → Deduplicated by `(rule_id, title)` in `codeshield/scanner.py` (`test_offline_osv_dedup()`).
 - ~~Out-of-domain `--triage` scoring & wasted CPU on suppressed hits~~ → Restricted `--triage` to `c_cpp`/`java` by default (`--triage-all-langs` opt-in) and moved `rerank_findings` after suppression filtering.
 - ~~Transitive lockfiles, deep IaC, and single-file `--file` taint~~ → Added `package-lock.json` (v1/v2/v3), `poetry.lock`, `Cargo.lock`, `go.sum`, deep Compose/IAM/Dockerfile IaC rules, and intra-file taint in `--file` mode (`v4.5`).

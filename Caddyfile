@@ -1,0 +1,9 @@
+# Used only for raw VPS self-hosting (`docker compose --profile tls up -d`).
+# Skip on Fly.io / Railway (their edge proxy terminates TLS automatically).
+{$CODESHIELD_DOMAIN:localhost} {
+    encode zstd gzip
+    request_body {
+        max_size 1MB
+    }
+    reverse_proxy backend:8000
+}

@@ -526,3 +526,11 @@ Running log of what was built, measured, and discovered in each version.
   - Added `test_offline_osv_dedup()` + in-domain gating assertions to `test_v4_5_lockfiles_iac_triage.py`; **9/9 CI suites PASS**.
   - Checked `frontend/`: `npm audit fix` leaves only 1 nested dev-only `tar@7.5.24` (`@tailwindcss/oxide@4.1.12`, no non-breaking patch yet); `vite v6.4.6` build PASS (`44.69s`).
   - Built & verified fresh `dist/codeshield-4.5.0-py3-none-any.whl` (`98,140` bytes) outside the repo.
+  - Published **`v4.5.0` GitHub Release** (`https://github.com/Sia3136/CodeShieldAI/releases/tag/v4.5.0`) with wheel attached.
+- **`v5.1` Production Infra, Supply-Chain `SHA256SUMS` & Backend SSRF Hardening (2026-12-27):**
+  - Added `v5.0` production roadmap to `plan.md` (`11c3d36`), then implemented **Phase 1 + Phase 2a**:
+    - Added multi-stage non-root `Dockerfile` (`cli` & `backend` targets), `.dockerignore`, `docker-compose.yml` (`tmpfs`, `2G` limit, `no-new-privileges`), optional `Caddyfile` (`--profile tls`), and composite `action.yml`.
+    - Added `.github/workflows/update-offline-osv.yml` (Monday `03:00 UTC` cron publishing `offline_osv.json` + `.sha256` to `db-latest`) and `.github/workflows/publish-pypi.yml` (PyPI OIDC Trusted Publishing + `SHA256SUMS`).
+    - Upgraded `codeshield/cli.py`: `download-models` now checks `c_cpp` (`2,423.7 MB`), `java` (`2,423.7 MB`), and `fp_triage` (`962.5 MB`) and supports `--write-sha256` / `--verify-sha256`; `update-db` writes `.sha256` and verifies `--from-release` before writing.
+    - Hardened `backend/repo_scanner.py` & `backend/app.py`: caught and fixed missing URL/host validation + plaintext `access_token` log leak in `clone_repository()`; added DNS-rebinding/private-IP SSRF guard (`169.254.169.254`, `127.0.0.1`), disabled Git hooks/LFS/submodules/file-protocol, added `50 MB` clone cap, sliding-window rate limits (`429`), `512 KB` snippet cap (`413`), `/health`, and `/metrics` (Prometheus).
+    - Added `codeshield/tests/test_v5_1_supply_chain_and_ssrf.py` (**10/10 offline CI suites PASS**).

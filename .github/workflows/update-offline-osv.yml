@@ -1,0 +1,46 @@
+name: Refresh Offline OSV Snapshot
+
+on:
+  schedule:
+    - cron: "0 3 * * 1"   # Every Monday 03:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  refresh-osv:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install minimal dependencies
+        run: pip install numpy
+
+      - name: Build 5-ecosystem offline_osv.json + SHA256
+        run: |
+          python -m codeshield update-db \
+            --ecosystems PyPI npm Maven Go crates.io \
+            --max-per-ecosystem 3000 \
+            --out offline_osv.json
+          test -f offline_osv.json && test -f offline_osv.json.sha256
+          cat offline_osv.json.sha256
+
+      - name: Publish / update `db-latest` GitHub Release asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view db-latest >/dev/null 2>&1; then
+            gh release upload db-latest offline_osv.json offline_osv.json.sha256 --clobber
+          else
+            gh release create db-latest offline_osv.json offline_osv.json.sha256 \
+              --title "CodeShield Offline OSV Database (Latest Weekly Snapshot)" \
+              --notes "Automated weekly 5-ecosystem OSV snapshot (PyPI, npm, Maven, Go, crates.io) with SHA-256 checksum. Fetch via: \`python -m codeshield update-db --from-release\`." \
+              --prerelease
+          fi

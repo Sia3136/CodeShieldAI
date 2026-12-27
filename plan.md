@@ -1,6 +1,6 @@
 # CodeShield v2: version-wise plan
 
-> **Current Status:** `v1.0.0` ✅ · `v2.0.0`–`v2.8.0` ✅ · `v3.1.0`–`v3.4.0` ✅ · **`v4.5.0` ✅ (Release live; 9/9 CI suites; calibrated `0.5B` FP-triage ONNX at `t=0.425`)** · **`v5.0` Production & Infra Plan drafted below.** See [logs.md](logs.md), [CHANGELOG.md](CHANGELOG.md), [docs/LIMITATIONS.md](docs/LIMITATIONS.md), and `reports/`.
+> **Current Status:** `v1.0.0` ✅ · `v2.0.0`–`v2.8.0` ✅ · `v3.1.0`–`v3.4.0` ✅ · `v4.5.0` ✅ (Release live) · **`v5.1` ✅ Phase 1 + API Hardening Implemented (10/10 CI suites: Docker, Caddy, `action.yml`, SHA256SUMS, weekly OSV cron, PyPI OIDC, SSRF/rate-limit/token-redaction + `/metrics`).** See [logs.md](logs.md), [CHANGELOG.md](CHANGELOG.md), [docs/LIMITATIONS.md](docs/LIMITATIONS.md), and `reports/`.
 
 ## The product
 
@@ -286,8 +286,17 @@ See the full actionable breakdown in [docs/v4-plan.md](docs/v4-plan.md) and benc
 | **SQLite (Local CLI) + Postgres (Hosted Web)** | Keep **SQLite** (`.codeshield/history.sqlite` & `scan_cache.sqlite`) for offline CLI/VS Code; use **Postgres** (replacing or alongside MongoDB) for hosted users, orgs, scan jobs, and audit logs. | SQLite needs zero setup on developer laptops, while Postgres handles concurrent multi-user writes, relational job/finding queries, and row-level org isolation cleanly in production. | **Note:** `backend/` currently uses MongoDB (`pymongo`) for user/history auth — either migrate hosted state cleanly to **Neon/Supabase Postgres** (`SQLAlchemy`/`asyncpg`) so we don't run *three* DB engines, or keep Mongo until ready to consolidate. |
 | **Sentry + Prometheus / Grafana Cloud** | **Sentry** captures unhandled Python/React exceptions & slow traces; **Prometheus metrics** (`/metrics`: scan duration, queue depth, OOM/timeouts, FP-triage latency, rule hit rates) visualize in **Grafana**. | Without metrics and crash alerts, silent scanner regressions, runaway queue backlogs, or broken OSV updates go unnoticed in production. | Use **Sentry Free + Grafana Cloud Free** (scrape `/metrics` or push OpenTelemetry) — **do not** self-host heavy Prometheus/Grafana containers on your small Fly.io app box. |
 
-### 5.5 — Recommended Phased Rollout Order (Don't Build Everything at Once!)
-1. **Phase 1 (Zero-cost distribution & trust):** `Dockerfile` + `.dockerignore` → `action.yml` GitHub Action → `SHA256SUMS` verification in `download-models`/`update-db` → weekly `offline_osv.json` GitHub Action cron → PyPI Trusted Publishing.
-2. **Phase 2 (Public API safety & hosting):** SSRF/repo-size/rate-limit hardening on `/scan/repository` → deploy deterministic FastAPI to **Fly.io** behind **Cloudflare** → connect **Modal** endpoint for on-demand Qwen `1.5B`/`0.5B` ONNX inference.
-3. **Phase 3 (Scale & observability):** `Arq` + `Redis` async scan jobs (`job_id`) → **Sentry** + `/metrics` (**Grafana Cloud**) → consolidate hosted DB on **Postgres** (keeping **SQLite** for local CLI) + optional self-hosted `docker-compose.yml` with **Caddy**.
+### 5.5 — Phased Rollout Status
+1. **✅ Phase 1 (`v5.1` — DONE!):**
+   - Multi-stage non-root `Dockerfile` (`cli` & `backend` targets) + `.dockerignore` + self-hosted `docker-compose.yml` & optional `Caddyfile` (`--profile tls`).
+   - Reusable GitHub Action wrapper `action.yml` (`uses: Sia3136/CodeShieldAI@main`).
+   - Supply-chain `SHA256SUMS` generation & strict verification in `codeshield download-models` (`--write-sha256` / `--verify-sha256`) and `codeshield update-db` (`--from-release` / `--expected-sha256`).
+   - Weekly `offline_osv.json` GitHub Action cron (`.github/workflows/update-offline-osv.yml` → `db-latest` release asset + `.sha256`) & PyPI OIDC Trusted Publishing workflow (`.github/workflows/publish-pypi.yml`).
+2. **✅ Phase 2a (`v5.1` API Security & Prometheus Metrics — DONE!):**
+   - Fixed SSRF, DNS-rebinding, Git option/hook injection, oversized-clone disk exhaustion (`50 MB` cap), and **plaintext `access_token` log leak** in `backend/repo_scanner.py`.
+   - Added sliding-window per-IP rate limiting (`429`), `512 KB` snippet cap (`413`), `/health`, and `/metrics` (Prometheus exposition for Grafana Cloud) in `backend/app.py`.
+   - Added `codeshield/tests/test_v5_1_supply_chain_and_ssrf.py` (**10/10 offline CI suites PASS**).
+3. **⏳ Phase 2b & 3 (Cloud Deploy & Async Scale — Next when deploying):**
+   - Deploy deterministic `Dockerfile` (`backend` target) to **Fly.io** behind **Cloudflare** + optional **Modal** serverless worker for on-demand Qwen `1.5B`/`0.5B` ONNX inference.
+   - Add **`Arq` + `Redis`** async scan job queue (`POST → job_id`) + **Sentry** DSN + consolidate hosted DB from MongoDB to **Postgres** (keeping **SQLite** for local CLI/VS Code).
 

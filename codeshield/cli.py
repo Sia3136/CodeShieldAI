@@ -9,9 +9,12 @@ Commands:
 """
 
 import argparse
+import hashlib
+import re
 import stat
 import sys
 from pathlib import Path
+from typing import List, Tuple
 
 from .reports import format_json, format_pdf_bytes, format_sarif, format_terminal
 from .scanner import run_scan, scan_git_history_secrets
@@ -138,13 +141,99 @@ def cmd_suppress(args: argparse.Namespace) -> int:
     return 0
 
 
+def compute_sha256(path: Path) -> str:
+    """Stream-compute hex SHA-256 of a file (safe for multi-GB ONNX weights)."""
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def write_sha256_manifest(paths: List[Path], manifest_path: Path, base_dir: Path) -> None:
+    lines = []
+    for p in sorted(paths):
+        rel = p.resolve().relative_to(base_dir.resolve()).as_posix()
+        lines.append(f"{compute_sha256(p)}  {rel}")
+    manifest_path.parent.mkdir(parents=True, exist_ok=True)
+    manifest_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def verify_sha256_manifest(manifest_path: Path, base_dir: Path) -> Tuple[bool, List[str]]:
+    """Verify standard `SHA256SUMS` lines (`<64-hex>  <relpath>`) under `base_dir`."""
+    if not manifest_path.exists():
+        return False, [f"Manifest not found: {manifest_path}"]
+    errors: List[str] = []
+    checked = 0
+    base_resolved = base_dir.resolve()
+    for lineno, raw in enumerate(manifest_path.read_text(encoding="utf-8").splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        m = re.match(r"^([0-9a-fA-F]{64})\s+\*?(.+)$", line)
+        if not m:
+            errors.append(f"Line {lineno}: malformed SHA256SUMS entry")
+            continue
+        expected_hex, rel = m.group(1).lower(), m.group(2).strip()
+        target = (base_dir / rel).resolve()
+        try:
+            target.relative_to(base_resolved)
+        except ValueError:
+            errors.append(f"Line {lineno}: path escapes base directory: {rel}")
+            continue
+        if not target.is_file():
+            errors.append(f"Missing file: {rel}")
+            continue
+        actual_hex = compute_sha256(target)
+        checked += 1
+        if actual_hex != expected_hex:
+            errors.append(f"SHA256 mismatch for {rel}: expected {expected_hex[:16]}..., got {actual_hex[:16]}...")
+    if checked == 0 and not errors:
+        errors.append("Manifest contained zero file checksums")
+    return len(errors) == 0, errors
+
+
 def cmd_update_db(args: argparse.Namespace) -> int:
-    """Download/refresh offline OSV snapshot (`data/offline_osv.json`) using stdlib only."""
+    """Download/refresh offline OSV snapshot (`data/offline_osv.json`) with SHA-256 verification."""
     import io
     import json
     import urllib.request
     import zipfile
     from datetime import datetime, timezone
+
+    out_path = Path(args.out)
+    sha_out = Path(f"{out_path}.sha256")
+
+    if getattr(args, "from_release", False):
+        base_rel = args.release_base_url.rstrip("/")
+        db_url = f"{base_rel}/offline_osv.json"
+        sha_url = f"{base_rel}/offline_osv.json.sha256"
+        if args.dry_run:
+            print(f"[DRY-RUN] Would fetch & verify {db_url} + {sha_url} -> {out_path}")
+            return 0
+        print(f"[OSV] Fetching pre-built snapshot & checksum from {base_rel} ...", flush=True)
+        with urllib.request.urlopen(sha_url, timeout=30) as r_sha:
+            sha_line = r_sha.read().decode("utf-8", errors="replace").strip()
+        m = re.match(r"^([0-9a-fA-F]{64})\b", sha_line)
+        if not m:
+            print(f"Error: Invalid SHA-256 manifest from {sha_url}", file=sys.stderr)
+            return 1
+        expected_hex = (args.expected_sha256 or m.group(1)).lower()
+        with urllib.request.urlopen(db_url, timeout=120) as r_db:
+            payload = r_db.read()
+        actual_hex = hashlib.sha256(payload).hexdigest()
+        if actual_hex != expected_hex:
+            print(
+                f"Error: SHA-256 verification FAILED for offline_osv.json "
+                f"(expected {expected_hex[:16]}..., got {actual_hex[:16]}...). Refusing to write.",
+                file=sys.stderr,
+            )
+            return 1
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_bytes(payload)
+        sha_out.write_text(f"{actual_hex}  {out_path.name}\n", encoding="utf-8")
+        print(f"[OSV] Verified SHA-256 ({actual_hex[:16]}...) and saved {out_path} ({len(payload)/1e6:.2f} MB)")
+        return 0
 
     base_url = "https://osv-vulnerabilities.storage.googleapis.com/{eco}/all.zip"
     if args.dry_run:
@@ -189,35 +278,63 @@ def cmd_update_db(args: argparse.Namespace) -> int:
         print(f"[OSV] {eco}: indexed {count:,} links across {len(out_map):,} packages")
         snapshot["ecosystems"][eco.lower()] = out_map
 
-    out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(snapshot, indent=2), encoding="utf-8")
-    print(f"[OSV] Saved offline snapshot to {out_path} ({out_path.stat().st_size/1e6:.2f} MB)")
+    digest = compute_sha256(out_path)
+    if getattr(args, "expected_sha256", None) and digest != args.expected_sha256.lower():
+        out_path.unlink(missing_ok=True)
+        print(f"Error: SHA-256 mismatch against --expected-sha256 (got {digest})", file=sys.stderr)
+        return 1
+    sha_out.write_text(f"{digest}  {out_path.name}\n", encoding="utf-8")
+    print(f"[OSV] Saved offline snapshot to {out_path} ({out_path.stat().st_size/1e6:.2f} MB) | sha256={digest[:16]}...")
     return 0
 
 
 def cmd_download_models(args: argparse.Namespace) -> int:
-    """Check local offline ONNX model availability and print setup instructions."""
+    """Check local offline ONNX model availability and optionally write/verify SHA256SUMS."""
     models_dir = Path(args.out_dir)
     expected = {
         "c_cpp": models_dir / "qwen_v2_5_onnx" / "model_int8_wo.onnx",
         "java": models_dir / "qwen_v3_2_java_onnx" / "model_int8_wo.onnx",
+        "fp_triage": models_dir / "fp_triage_v4_4_onnx" / "model_int8_wo.onnx",
     }
     print("CodeShield Offline ML Model Status:")
     missing = []
+    present_files: List[Path] = []
     for lang, p in expected.items():
         if p.exists():
-            total_mb = sum(f.stat().st_size for f in p.parent.iterdir() if f.is_file()) / 1e6
-            print(f"  [OK]      {lang}: {p} (dir total {total_mb:.1f} MB)")
+            files = [f for f in p.parent.rglob("*") if f.is_file()]
+            present_files.extend(files)
+            total_mb = sum(f.stat().st_size for f in files) / 1e6
+            print(f"  [OK]      {lang:10s}: {p} (dir total {total_mb:.1f} MB)")
         else:
-            print(f"  [MISSING] {lang}: {p}")
+            print(f"  [MISSING] {lang:10s}: {p}")
             missing.append(lang)
+
+    if getattr(args, "write_sha256", None):
+        if not present_files:
+            print("Error: No local ONNX model files present to hash.", file=sys.stderr)
+            return 1
+        out_manifest = Path(args.write_sha256)
+        write_sha256_manifest(present_files, out_manifest, models_dir)
+        print(f"Wrote SHA256SUMS ({len(present_files)} files) -> {out_manifest}")
+
+    if getattr(args, "verify_sha256", None):
+        ok, errs = verify_sha256_manifest(Path(args.verify_sha256), models_dir)
+        if not ok:
+            print("Error: SHA256SUMS verification FAILED:", file=sys.stderr)
+            for e in errs:
+                print(f"  - {e}", file=sys.stderr)
+            return 1
+        print(f"Verified SHA256SUMS OK: {args.verify_sha256}")
+
     if missing:
         print("\nNote: CodeShield works 100% offline without ML models (rules + secrets + taint + OSV deps).")
         print("To enable offline ONNX ML scoring, place exported MatMulNBits INT8 directories under:")
-        print(f"  - {models_dir / 'qwen_v2_5_onnx'}   (C/C++, PrimeVul-calibrated)")
-        print(f"  - {models_dir / 'qwen_v3_2_java_onnx'} (Java, MegaVul-calibrated)")
-        print("Python & JS adapters are intentionally excluded (rejected on OOD Zenodo checks).")
+        print(f"  - {models_dir / 'qwen_v2_5_onnx'}       (C/C++ 1.5B, PrimeVul-calibrated)")
+        print(f"  - {models_dir / 'qwen_v3_2_java_onnx'}  (Java 1.5B, MegaVul-calibrated)")
+        print(f"  - {models_dir / 'fp_triage_v4_4_onnx'}  (FP-triage 0.5B, calibrated t=0.425)")
+        print("Python & JS 1.5B classifiers are intentionally excluded (rejected on OOD Zenodo checks).")
     return 0
 
 
@@ -282,10 +399,15 @@ def main() -> None:
     p_db.add_argument("--ecosystems", nargs="+", default=["PyPI", "npm", "Maven", "Go", "crates.io"])
     p_db.add_argument("--max-per-ecosystem", type=int, default=2500)
     p_db.add_argument("--out", default="data/offline_osv.json")
+    p_db.add_argument("--from-release", action="store_true", help="Fetch SHA256-verified snapshot from db-latest GitHub Release.")
+    p_db.add_argument("--release-base-url", default="https://github.com/Sia3136/CodeShieldAI/releases/download/db-latest")
+    p_db.add_argument("--expected-sha256", default=None, help="Require exact SHA-256 hex digest before writing.")
     p_db.add_argument("--dry-run", action="store_true")
 
-    p_dl = sub.add_parser("download-models", help="Check offline ONNX model status and setup paths.")
+    p_dl = sub.add_parser("download-models", help="Check offline ONNX model status and write/verify SHA256SUMS.")
     p_dl.add_argument("--out-dir", default="models")
+    p_dl.add_argument("--write-sha256", default=None, help="Write SHA256SUMS manifest for present ONNX models.")
+    p_dl.add_argument("--verify-sha256", default=None, help="Verify local ONNX models against a SHA256SUMS manifest.")
 
     args = parser.parse_args()
     if args.command == "init":

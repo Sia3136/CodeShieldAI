@@ -1,4 +1,4 @@
-# CodeShieldAI — Local-First Offline Security Scanner (`v4.5`)
+# CodeShieldAI — Local-First Offline Security Scanner (`v5.1`)
 
 **CodeShield** is a **100% offline-capable CLI, Git-hook, VS Code, and CI/CD security scanner** (with a self-hosted React + FastAPI web dashboard) that detects **secrets (including past Git history), vulnerable dependencies & transitive lockfiles across 5 ecosystems, unsafe ZIP/TAR archives & binaries, multi-language rules (Python, JS/TS, Java, Go, Rust, C/C++, PHP, C#, Ruby, IaC/K8s/Terraform/Docker), cross-file Python/JS/Go taint flows (including `--file` intra-file taint), Tree-sitter AST parsing (C/C++/Java/Go/Rust), and calibrated `Qwen2.5-Coder-1.5B` INT8 ONNX risk models for C/C++ and Java**.
 
@@ -18,6 +18,8 @@
 | **GitHub CI/CD PR & post-push** | [`.github/workflows/codeshield-pr.yml`](.github/workflows/codeshield-pr.yml) | Unbypassable PR gate (rules + taint + deps + optional ML + SARIF) | `~5–20s` |
 | **Full repo CLI audit** | `codeshield scan --all --smart-ml --skip-tests --skip-examples` | Full rules + cross-file taint + 5-eco OSV + 2-stage ML (`65–95%` skipped) | `5–45s` |
 | **Web dashboard** | `backend/app.py` + `frontend/` | Unified `/scan`, `/scan/compare` (CodeBERT vs GraphCodeBERT vs Qwen), `/scan/repository` | Live / self-hosted |
+| **Docker CLI / Backend** | `Dockerfile` / `docker-compose.yml` | Non-root `codeshield` container (`cli` & `backend` targets + optional `Caddy` TLS profile) | Zero local setup |
+| **Reusable GitHub Action** | [`action.yml`](action.yml) | `uses: Sia3136/CodeShieldAI@main` (auto-fetches SHA256-verified `offline_osv.json` + SARIF) | `~5–20s` |
 | **FP-triage reranker *(opt-in)*** | `codeshield scan --all --triage` | `0.5B` INT8 ONNX (`907 MB`, `t=0.425`) on rule hits only (`28%–34%` FP red, `87%–92%` recall) | `6.3s` load + `2.4s/hit` |
 
 > **What about leaks in an *earlier* push?**
@@ -53,7 +55,9 @@ Full honest matrix & limitations: [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
 ### 3. Offline Dependency Snapshot (`data/offline_osv.json`, `9.58 MB`)
 Covers **5 ecosystems** with version-range matching (`affected[].ranges` / `versions`): `PyPI`, `npm`, `Maven`, `Go`, and `crates.io`. Refresh anytime with:
 ```bash
+# Refresh directly from OSV buckets (writes .sha256) or fetch weekly SHA256-verified release snapshot:
 python -m codeshield update-db
+python -m codeshield update-db --from-release
 ```
 
 ---
@@ -64,6 +68,10 @@ python -m codeshield update-db
 # Install standalone wheel or run directly from repo root
 pip install -e .
 
+# Or run via Docker (zero Python/Tree-sitter setup)
+docker build --target cli -t codeshield .
+docker run --rm -v "${PWD}:/repo:ro" codeshield scan --repo /repo --all --skip-tests --skip-examples
+
 # Install non-blocking pre-commit hook (add --with-push-ml for opt-in pre-push ML)
 python -m codeshield init
 
@@ -72,11 +80,11 @@ python -m codeshield scan --staged
 python -m codeshield scan --history --max-commits 200
 python -m codeshield scan --all --skip-tests --skip-examples --smart-ml
 python -m codeshield scan --all --format sarif --out codeshield.sarif
-python -m codeshield download-models
-python -m codeshield update-db
+python -m codeshield download-models --verify-sha256 models/SHA256SUMS
+python -m codeshield update-db --from-release
 ```
 
-### Offline Verification Suite (`9/9` in GitHub Actions CI)
+### Offline Verification Suite (`10/10` in GitHub Actions CI)
 ```bash
 python codeshield/tests/test_v2_6_offline.py
 python codeshield/tests/test_v2_7_pr_scan.py
@@ -87,14 +95,16 @@ python codeshield/tests/test_v4_2_lang_rules.py
 python codeshield/tests/test_v4_3_ast_taint_rules.py
 python codeshield/tests/test_v4_4_idor_and_orm.py
 python codeshield/tests/test_v4_5_lockfiles_iac_triage.py
+python codeshield/tests/test_v5_1_supply_chain_and_ssrf.py
 ```
 
 ---
 
 ## Repo Layout
 - `codeshield/` — standalone CLI & scanner (`_bundled/`, `deps.py`, `gates.py`, `taint_python.py`, `taint_js.py`, `taint_go.py`, `triage.py`, `model_onnx.py`, `tests/`)
-- `backend/` — FastAPI server (`/scan`, `/scan/compare`, `/models/benchmarks`, `/scan/repository`)
+- `backend/` — SSRF-hardened FastAPI server (`/scan`, `/scan/compare`, `/models/benchmarks`, `/scan/repository`, `/health`, `/metrics`)
 - `frontend/` — React + Vite dashboard (model comparison UI)
 - `ml/` — training, eval, ONNX export, Tree-sitter C/C++/Java/Go/Rust parser
 - `vscode-extension/` — local on-save inline diagnostics
+- `Dockerfile`, `docker-compose.yml`, `Caddyfile`, `action.yml` — production container, self-hosted TLS stack & GitHub Action
 - `docs/`, `reports/`, `notebooks/`, `scripts/`, `config/`

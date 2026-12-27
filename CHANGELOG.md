@@ -1,6 +1,23 @@
 # Changelog & Release Notes
 
-All notable releases of **CodeShieldAI** are documented here. GitHub Releases are published at each complete major version (`v1.0.0`, `v2.8.0`, `v3.4.0`, **`v4.5.0`**).
+All notable releases of **CodeShieldAI** are documented here. GitHub Releases are published at each complete major version (`v1.0.0`, `v2.8.0`, `v3.4.0`, `v4.5.0`).
+
+---
+
+## CodeShield v5.1 (In Development — Unreleased)
+**Date:** 2026-12-27
+
+- **Production Containers & Self-Hosting (`Dockerfile`, `.dockerignore`, `docker-compose.yml`, `Caddyfile`):**
+  - Multi-stage non-root (`USER codeshield`) Docker image supporting both zero-setup CLI scanning (`--target cli`) and FastAPI hosting (`--target backend` with `HEALTHCHECK`, `tmpfs`, `no-new-privileges`).
+  - Optional `Caddy` automatic-TLS reverse proxy profile (`docker compose --profile tls up -d`) for raw VPS deployments (skipped on Fly.io/Railway).
+- **Distribution & Supply-Chain Integrity (`action.yml`, `cli.py`, GitHub Actions):**
+  - Added reusable composite GitHub Action [`action.yml`](action.yml) (`uses: Sia3136/CodeShieldAI@main`).
+  - Added `SHA256SUMS` manifest creation/verification (`codeshield download-models --write-sha256 / --verify-sha256`, tracking all 3 local ONNX models: `c_cpp`, `java`, `fp_triage`) and SHA256-gated `codeshield update-db --from-release`.
+  - Added weekly `offline_osv.json` cron workflow ([`.github/workflows/update-offline-osv.yml`](.github/workflows/update-offline-osv.yml) → `db-latest` release asset + `.sha256`) and PyPI OIDC Trusted Publishing workflow ([`.github/workflows/publish-pypi.yml`](.github/workflows/publish-pypi.yml)).
+- **Backend SSRF, Token-Redaction, Rate-Limit & Observability Hardening (`backend/repo_scanner.py`, `backend/app.py`):**
+  - Fixed critical `/scan/repository` security gaps: strict `https://` host allowlist (`github.com`, `gitlab.com`), DNS-rebinding & private/loopback/metadata IP (`169.254.169.254`) blocking, Git option/hook/LFS/submodule disabling (`core.hooksPath=/dev/null`, `protocol.file.allow=never`), `50 MB` post-clone repo disk cap, and **eliminated plaintext `access_token` leakage in stdout/error logs**.
+  - Added sliding-window per-IP rate limiting (`429`), `512 KB` snippet payload cap (`413`), `/health`, and `/metrics` (Prometheus text exposition for Grafana Cloud).
+- **CI:** added `codeshield/tests/test_v5_1_supply_chain_and_ssrf.py` (**10/10 offline suites PASS**).
 
 ---
 

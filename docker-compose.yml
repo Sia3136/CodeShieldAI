@@ -1,0 +1,47 @@
+services:
+  backend:
+    build:
+      context: .
+      target: backend
+    container_name: codeshield-backend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      - CODESHIELD_RATE_LIMIT_RPM=60
+      - CODESHIELD_REPO_RATE_LIMIT_RPM=10
+      - CODESHIELD_MAX_REPO_MB=50
+    volumes:
+      - ./data:/app/data:ro
+      - ./models:/app/models:ro
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+
+  # Optional automatic HTTPS reverse proxy for raw VPS self-hosting (`docker compose --profile tls up -d`).
+  # NOTE: Skip Caddy when deploying on Fly.io / Railway — their edge proxy already handles TLS.
+  caddy:
+    image: caddy:2-alpine
+    container_name: codeshield-caddy
+    profiles: ["tls"]
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - CODESHIELD_DOMAIN=${CODESHIELD_DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - backend
+
+volumes:
+  caddy_data:
+  caddy_config:

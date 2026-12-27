@@ -1,0 +1,73 @@
+name: "CodeShield Offline Security Scanner"
+description: "100% offline secrets, 5-ecosystem OSV + lockfiles, multi-language rules, cross-file Python/JS/Go taint, and SARIF gate."
+author: "CodeShieldAI"
+branding:
+  icon: "shield"
+  color: "blue"
+
+inputs:
+  mode:
+    description: "Scan mode: 'range' (PR diff) or 'all' (full repository)."
+    required: false
+    default: "all"
+  range:
+    description: "Git revision range when mode='range' (e.g. origin/main..HEAD)."
+    required: false
+    default: ""
+  skip-tests:
+    description: "Skip test/ and __tests__/ directories."
+    required: false
+    default: "true"
+  skip-examples:
+    description: "Skip examples/ and demo/ directories."
+    required: false
+    default: "true"
+  fetch-osv-db:
+    description: "Download latest SHA256-verified offline_osv.json from db-latest release before scanning."
+    required: false
+    default: "true"
+  sarif-file:
+    description: "Path to write SARIF 2.1.0 report."
+    required: false
+    default: "codeshield.sarif"
+
+outputs:
+  sarif-file:
+    description: "Generated SARIF output path."
+    value: ${{ inputs.sarif-file }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up Python 3.11
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.11"
+
+    - name: Install CodeShield CLI & AST parsers
+      shell: bash
+      run: |
+        pip install --quiet "${{ github.action_path }}" \
+          tree-sitter tree-sitter-c tree-sitter-cpp tree-sitter-java tree-sitter-go tree-sitter-rust
+
+    - name: Fetch verified offline OSV snapshot (optional)
+      if: ${{ inputs.fetch-osv-db == 'true' }}
+      shell: bash
+      run: |
+        python -m codeshield update-db --from-release --out data/offline_osv.json || \
+          echo "[codeshield] db-latest release not available yet; proceeding with built-in malicious package rules."
+
+    - name: Run CodeShield Scan
+      shell: bash
+      run: |
+        FLAGS="--repo ${{ github.workspace }} --format sarif --out ${{ inputs.sarif-file }}"
+        if [ "${{ inputs.skip-tests }}" = "true" ]; then FLAGS="$FLAGS --skip-tests"; fi
+        if [ "${{ inputs.skip-examples }}" = "true" ]; then FLAGS="$FLAGS --skip-examples"; fi
+        if [ "${{ inputs.mode }}" = "range" ] && [ -n "${{ inputs.range }}" ]; then
+          python -m codeshield scan --range "${{ inputs.range }}" $FLAGS
+        else
+          python -m codeshield scan --all $FLAGS
+        fi
+        python -m codeshield scan --repo "${{ github.workspace }}" --all \
+          $( [ "${{ inputs.skip-tests }}" = "true" ] && echo "--skip-tests" ) \
+          $( [ "${{ inputs.skip-examples }}" = "true" ] && echo "--skip-examples" )
