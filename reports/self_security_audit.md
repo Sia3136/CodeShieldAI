@@ -23,7 +23,10 @@ Our brand-new `v4.5` lockfile parser (`package-lock.json`) found real transitive
 | `frontend/package-lock.json` | `@babel/core` | `LOW` | `GHSA-4x5r-pxfx-6jf8` |
 | `pyproject.toml` | `numpy` *(unpinned)* | `HIGH` | `GHSA-2fc2-6r4j-p65h`, `GHSA-5545-2q6w-2gh6` |
 
-> **Recommended follow-up (separate frontend PR):** upgrade `axios`, `vite`, `dompurify`, and verify `npm audit` + `npm run build` in `frontend/` before deploying to Vercel.
+> **Resolved (2026-12-27):** Ran safe `npm audit fix` (no `--force`) + upgraded `vite` `6.3.5 → 6.4.6` (same major).
+> - **`npm audit`:** **`19 → 1` (`3 CRITICAL → 0`, `10 HIGH → 1`, `5 MODERATE → 0`, `1 LOW → 0`)** — only transitive dev dep `tar` (`HIGH`) remains.
+> - **CodeShield `offline-osv` (`frontend/package-lock.json`):** **`16 → 6`** (`vite`, `dompurify`, `nanoid`, `yaml`, `picomatch`, `@babel/core` all cleared; remaining: `3` `tar` + `3` `axios` range-check advisories to inspect).
+> - **Production build:** `vite v6.4.6` **`✓ built`** (`3,862` modules, **`0` errors**).
 
 ## 3. False Positive Caught & Fixed via Dogfooding
 - **`backend/google_auth.py:89, 122`** triggered false `CWE-918` SSRF because the constant name `GOOGLE_USERINFO_URL` contained the substring `"user"`.

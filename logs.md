@@ -497,3 +497,6 @@ Running log of what was built, measured, and discovered in each version.
   - Caught real transitive advisories in `frontend/package-lock.json` (`tar` `CRITICAL`, `axios`, `vite`, `dompurify`, `nanoid`, `yaml`, `picomatch`, `@babel/core`) and unpinned `numpy` in `pyproject.toml`.
   - Fixed false `CWE-918` SSRF on `backend/google_auth.py:89,122` (`GOOGLE_USERINFO_URL` matched substring `"user"`).
   - Archived completed `v3_2_*.ipynb` → `notebooks/archive/` and removed temp JSONs + `__pycache__/`.
+- **Frontend security remediation & `0.5B` export notebook:**
+  - Safe `npm audit fix` + `vite` `6.3.5 → 6.4.6`: **`npm audit` `19 → 1` (`0` critical!)**, `codeshield offline-osv` `frontend/package-lock.json` **`16 → 6`**, **`vite v6.4.6` production build PASS (`3,862` modules, `0` errors)**.
+  - Added CPU-only export notebook `notebooks/v4_4_export_fp_triage_cpu.ipynb` (`~2–4 min` Kaggle CPU, reuses bug-fixed `merge_and_export_onnx.py` with `Qwen/Qwen2.5-Coder-0.5B`).
