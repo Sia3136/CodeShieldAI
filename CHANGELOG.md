@@ -1,13 +1,18 @@
 # Changelog & Release Notes
 
-All notable releases of **CodeShieldAI** are documented here. GitHub Releases are published at each complete major version (`v1.0.0`, `v2.8.0`, `v3.4.0`).
+All notable releases of **CodeShieldAI** are documented here. GitHub Releases are published at each complete major version (`v1.0.0`, `v2.8.0`, `v3.4.0`, **`v4.5.0`**).
 
 ---
 
-## CodeShield v4.5.0 (In Development — Unreleased)
+## CodeShield v4.5.0 (Released — GitHub Release)
 **Date:** 2026-12-27
 
-- **Version sync & standalone wheel:** bumped `pyproject.toml` & `codeshield/__init__.py` to **`4.5.0`** (`rules-v4.5`); built & verified **`codeshield-4.5.0-py3-none-any.whl`** outside the repo.
+- **Version sync & standalone wheel:** bumped `pyproject.toml` & `codeshield/__init__.py` to **`4.5.0`** (`rules-v4.5`), added explicit `"tokenizers"` to `ml` extras, and built/verified **`codeshield-4.5.0-py3-none-any.whl`** (`98 KB`) outside the repo.
+- **FP-triage polish & calibration (`codeshield/triage.py`, `scanner.py`, `cli.py`):**
+  - Calibrated default threshold locked at **`0.425`** (`valid` recall `91.8%` / FP red `34.3%`; unseen `test` `ROC-AUC=0.6684`, `PR-AUC=0.3202` (`2.7×` random), recall `87.4%` / FP red `28.0%`).
+  - Standalone `tokenizers` + `intra_op_num_threads=8` (`75s+ → 6.3s` load, `8.62s → 2.42s/sample` CPU).
+  - Restricted `--triage` to **in-domain languages (`c_cpp`, `java`) by default** (opt-in `--triage-all-langs` override) and moved `rerank_findings` **after** SQLite/inline suppression filtering so suppressed hits never waste CPU.
+- **Manifest + lockfile OSV dedup (`codeshield/scanner.py`):** deduplicates identical `(rule_id, title)` `offline-osv` advisories across paired files (e.g., `go.mod` + `go.sum`).
 - **FP-triage calibration utility (`ml/calibrate_fp_triage.py`):** locks threshold on `valid.jsonl` preserving `recall >= 0.90` and reports unseen `test.jsonl` ROC-AUC / PR-AUC / FP reduction %.
 - **Live `v4.5` real-repo verification:**
   - `OWASP/NodeGoat`: **`77` live transitive `offline-osv` CVEs** (`package-lock.json` + `package.json`), **`5` `CWE-506` malicious**, `3` `js-taint`, `1` `CWE-1333` ReDoS (`4.94s`).

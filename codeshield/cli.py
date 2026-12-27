@@ -104,6 +104,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
                 triage=args.triage,
                 triage_model_dir=Path(args.triage_model_dir),
                 triage_threshold=args.triage_threshold,
+                triage_all_langs=args.triage_all_langs,
                 targets_override=targets_override,
             )
         except (FileNotFoundError, ValueError, RuntimeError) as exc:
@@ -261,9 +262,10 @@ def main() -> None:
     p_scan.add_argument("--db", default=".codeshield/history.sqlite")
     p_scan.add_argument("--timeout", type=float, default=120.0)
     p_scan.add_argument("--strict", action="store_true", help="Use strict FPR<=2%% threshold (0.82).")
-    p_scan.add_argument("--triage", action="store_true", help="Run optional FP-triage reranker on rule hits.")
+    p_scan.add_argument("--triage", action="store_true", help="Run optional FP-triage reranker on in-domain (C/C++/Java) rule hits.")
     p_scan.add_argument("--triage-model-dir", default="models/fp_triage_v4_4_onnx")
     p_scan.add_argument("--triage-threshold", type=float, default=0.425)
+    p_scan.add_argument("--triage-all-langs", action="store_true", help="Also run FP-triage on out-of-domain languages (JS/Py/Go/YAML).")
     p_scan.add_argument("--format", choices=["terminal", "json", "sarif", "pdf"], default="terminal")
     p_scan.add_argument("--out", default=None, help="Optional output file path.")
 

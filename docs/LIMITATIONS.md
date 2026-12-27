@@ -79,8 +79,8 @@ _(`*` = `--skip-tests` / `--skip-examples` used. `logicalhacking/DVJA` returned 
 6. **Past-push *vulnerability* (non-secret) auditing:** `codeshield scan --history` catches **leaked secrets** from earlier commits (even deleted ones), whereas older code vulnerabilities are found by `codeshield scan --all`.
 
 ### Missing Vulnerability Classes (Roadmap)
-- **FP-triage reranker scope (`v4.4`):** `models/fp_triage_v4_4_onnx/` (`907 MB` `MatMulNBits` INT8) is calibrated at **`t = 0.425`** (`valid` `recall=91.8% / FP red=34.3%`; unseen `test` `recall=87.4% / FP red=28.0%`, `PR-AUC=0.3202`). Still opt-in (`--triage`) because `ROC-AUC=0.6684` is useful for prioritization/downgrading `BLOCK → WARN`, not silently suppressing alerts. **Domain caveat:** trained only on `c_cpp` + `java`, so out-of-domain live tests downgraded `NodeGoat` `contributions.js:32` (`eval`, `p=0.4002`) while keeping `:33,34` `BLOCK` and keeping `pygoat`'s writable Docker mounts & `pickle.loads` `BLOCK` (downgrading only `:ro` mount `docker-compose.yml:48`, `p=0.4127`). `cJSON` pre-sized `sprintf/strcpy` also still score high.
-- **Manifest + lockfile duplicate OSV hits:** On `govwa`, `github.com/gin-gonic/gin` advisories appeared twice (once for `go.mod:6`, once for `go.sum:5`); future dedup can collapse identical `(ecosystem, package, advisory_id)`.
+- **FP-triage reranker scope (`v4.4`–`v4.5`):** `models/fp_triage_v4_4_onnx/` (`907 MB` `MatMulNBits` INT8) is calibrated at **`t = 0.425`** (`valid` `recall=91.8% / FP red=34.3%`; unseen `test` `recall=87.4% / FP red=28.0%`, `PR-AUC=0.3202`). Kept opt-in (`--triage`), **restricted to in-domain `c_cpp`/`java` by default** (`--triage-all-langs` opt-in), and runs *after* suppression filtering so suppressed hits never waste CPU. `cJSON` pre-sized `sprintf/strcpy` still score high until trained with safe-pattern C negatives.
+- **Frontend build-time `tar` advisory:** `frontend/` `npm audit` is down to **`1` high dev-only advisory** (`@tailwindcss/vite@4.1.12 → @tailwindcss/oxide@4.1.12 → tar@7.5.24`; not shipped in the browser bundle). Safe non-breaking `npm audit fix` does not bump `@tailwindcss/oxide`'s nested `tar` yet.
 - **IDOR / Broken Access Control (`CWE-639`, `CWE-862`):** Route-level `CWE-862` hints shipped in `v4.4`, but full multi-file ownership/authz dataflow is not yet modeled.
 - **CSRF (`CWE-352`)** & **Race Conditions / TOCTOU (`CWE-362`, `CWE-367`)**.
 - **Deep Kubernetes/S3 IaC** (public S3 policies, privileged K8s pods) beyond current Compose/IAM/Dockerfile rules.
@@ -89,6 +89,8 @@ _(`*` = `--skip-tests` / `--skip-examples` used. `logicalhacking/DVJA` returned 
 ---
 
 ## 4. Resolved Limitations (No Longer Open as of `v4.5`)
+- ~~Manifest + lockfile duplicate `offline-osv` hits (`go.mod` + `go.sum`)~~ → Deduplicated by `(rule_id, title)` in `codeshield/scanner.py` (`test_offline_osv_dedup()`).
+- ~~Out-of-domain `--triage` scoring & wasted CPU on suppressed hits~~ → Restricted `--triage` to `c_cpp`/`java` by default (`--triage-all-langs` opt-in) and moved `rerank_findings` after suppression filtering.
 - ~~Transitive lockfiles, deep IaC, and single-file `--file` taint~~ → Added `package-lock.json` (v1/v2/v3), `poetry.lock`, `Cargo.lock`, `go.sum`, deep Compose/IAM/Dockerfile IaC rules, and intra-file taint in `--file` mode (`v4.5`).
 - ~~Missing `CWE-918` SSRF taint, `CWE-942` CORS, `CWE-1321`, `CWE-1333`, Spring `@Query`/`JdbcTemplate` SQLi, and `CWE-862` hints~~ → Added across `v4.3`–`v4.4`.
 - ~~Slow `AutoTokenizer` boot in `triage.py` (`75s+`)~~ → Switched to standalone `tokenizers` + `intra_op_num_threads=8` (`6.3s` load, `3.6×` faster CPU).

@@ -21,7 +21,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from . import DEFAULT_MODEL_VERSION, JAVA_MODEL_VERSION, RULES_VERSION
 from .deps import scan_dependencies
@@ -264,6 +264,7 @@ def run_scan(
     triage: bool = False,
     triage_model_dir: Path = Path("models/fp_triage_v4_4_onnx"),
     triage_threshold: float = 0.425,
+    triage_all_langs: bool = False,
     targets_override: Optional[List[Tuple[str, bytes]]] = None,
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()
@@ -459,18 +460,15 @@ def run_scan(
         go_taint_res = analyze_go_files(go_files_for_taint)
         all_findings.extend(go_taint_res["findings"])
 
-    # 6. Optional FP-triage reranker on rule-engine hits (never downgrades secrets/archives/deps)
-    if triage:
-        from .triage import FpTriageReranker
-        reranker = FpTriageReranker(model_dir=triage_model_dir, threshold=triage_threshold)
-        if reranker.ensure_loaded():
-            all_findings = reranker.rerank_findings(all_findings, file_texts)
-        else:
-            print(f"[codeshield] warning: --triage skipped ({reranker.load_error})", file=sys.stderr)
-
-    # Attach fingerprints and filter SQLite suppressions + inline `# codeshield: ignore`
+    # Attach fingerprints, dedup manifest+lockfile OSV hits, and filter suppressions
     active_findings: List[Dict[str, Any]] = []
+    seen_osv: Set[Tuple[str, str]] = set()
     for f in all_findings:
+        if f.get("source") == "offline-osv":
+            osv_key = (f.get("rule_id", ""), f.get("title", ""))
+            if osv_key in seen_osv:
+                continue
+            seen_osv.add(osv_key)
         fp = finding_fingerprint(f)
         f["fingerprint"] = fp
         src_text = file_texts.get(f.get("file", ""), "")
@@ -478,6 +476,16 @@ def run_scan(
             suppressed_count += 1
             continue
         active_findings.append(f)
+
+    # 6. Optional FP-triage reranker on ACTIVE rule-engine hits (after suppression filter
+    #    so suppressed findings never waste CPU; never downgrades secrets/archives/deps)
+    if triage:
+        from .triage import FpTriageReranker
+        reranker = FpTriageReranker(model_dir=triage_model_dir, threshold=triage_threshold)
+        if reranker.ensure_loaded():
+            active_findings = reranker.rerank_findings(active_findings, file_texts, all_langs=triage_all_langs)
+        else:
+            print(f"[codeshield] warning: --triage skipped ({reranker.load_error})", file=sys.stderr)
 
     # Sort BLOCK first, then by severity
     sev_order = {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2, "LOW": 3}

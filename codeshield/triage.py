@@ -21,6 +21,7 @@ from typing import Any, Dict, List, Optional
 import numpy as np
 
 PROTECTED_SOURCES = {"secret-scan", "git-history-secret", "archive-gate", "dep-check", "binary-gate"}
+IN_DOMAIN_LANGS = {"c_cpp", "java"}  # Trained on PrimeVul (C/C++) + MegaVul (Java) rule hits
 
 
 def build_triage_prompt(lang: str, cwe_id: str, title: str, snippet: str, code: str, line_no: int, radius: int = 12) -> str:
@@ -125,8 +126,17 @@ class FpTriageReranker:
         margin = float(logits[0, 1] - logits[0, 0])
         return round(_sigmoid(margin), 4)
 
-    def rerank_findings(self, findings: List[Dict[str, Any]], file_texts: Dict[str, str]) -> List[Dict[str, Any]]:
-        """Annotate rule-engine findings with TP probability; downgrade likely FPs BLOCK -> WARN."""
+    def rerank_findings(
+        self,
+        findings: List[Dict[str, Any]],
+        file_texts: Dict[str, str],
+        all_langs: bool = False,
+    ) -> List[Dict[str, Any]]:
+        """Annotate rule-engine findings with TP probability; downgrade likely FPs BLOCK -> WARN.
+
+        By default, scores only in-domain languages (`c_cpp`, `java`) matching the
+        `fp_triage_v4_4` training set; pass `all_langs=True` to score other languages.
+        """
         if not self.ensure_loaded():
             return findings
         for f in findings:
@@ -135,11 +145,14 @@ class FpTriageReranker:
             if f.get("source") != "rule-engine":
                 continue
             fpath = f.get("file", "")
+            lang = _infer_lang(fpath)
+            if not all_langs and lang not in IN_DOMAIN_LANGS:
+                continue
             code = file_texts.get(fpath, "")
             if not code:
                 continue
             prompt = build_triage_prompt(
-                lang=_infer_lang(fpath),
+                lang=lang,
                 cwe_id=f.get("cwe_id", "CWE-000"),
                 title=f.get("title", ""),
                 snippet=f.get("snippet", ""),

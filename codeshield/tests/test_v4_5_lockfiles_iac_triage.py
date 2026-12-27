@@ -107,11 +107,49 @@ def test_triage_prompt_and_safety_invariant():
     sample = [
         {"source": "secret-scan", "cwe_id": "CWE-798", "file": "a.py", "line": 1, "action": "BLOCK", "title": "AWS Key", "snippet": "AKIA***"},
         {"source": "rule-engine", "cwe_id": "CWE-120", "file": "a.c", "line": 1, "action": "BLOCK", "title": "strcpy", "snippet": "strcpy(b, s)"},
+        {"source": "rule-engine", "cwe_id": "CWE-94", "file": "a.js", "line": 1, "action": "BLOCK", "title": "eval", "snippet": "eval(x)"},
     ]
-    out = rr.rerank_findings(sample, {"a.py": "x=1", "a.c": "strcpy(b, s);"})
+    out = rr.rerank_findings(sample, {"a.py": "x=1", "a.c": "strcpy(b, s);", "a.js": "eval(x);"})
     assert out[0]["action"] == "BLOCK" and "triage_prob" not in out[0]
     assert out[1]["action"] == "WARN" and out[1]["triage_verdict"] == "likely_fp"
-    print("[PASS] FP-triage prompt format and safety invariant verified")
+    # Out-of-domain JS skipped by default
+    assert out[2]["action"] == "BLOCK" and "triage_prob" not in out[2]
+    # Opt-in all_langs=True scores JS
+    out_all = rr.rerank_findings([dict(sample[2])], {"a.js": "eval(x);"}, all_langs=True)
+    assert out_all[0]["action"] == "WARN" and out_all[0]["triage_verdict"] == "likely_fp"
+    print("[PASS] FP-triage prompt format, in-domain gating & safety invariant verified")
+
+
+def test_offline_osv_dedup():
+    with tempfile.TemporaryDirectory() as td:
+        osv_db = {
+            "ecosystems": {
+                "go": {
+                    "github.com/gin-gonic/gin": [
+                        {"id": "GHSA-2c4m-59x9-fr2g", "severity": "HIGH", "summary": "test", "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.9.1"}]}]}
+                    ]
+                }
+            }
+        }
+        osv_path = Path(td) / "offline_osv.json"
+        osv_path.write_text(json.dumps(osv_db), encoding="utf-8")
+        go_mod = "module ex\nrequire github.com/gin-gonic/gin v1.6.3\n".encode("utf-8")
+        go_sum = "github.com/gin-gonic/gin v1.6.3 h1:abc\n".encode("utf-8")
+        import codeshield.scanner as sc
+        orig = sc.scan_dependencies
+        sc.scan_dependencies = lambda code, path: orig(code, path, osv_db_path=osv_path, allowlist_path=None)
+        try:
+            res = run_scan(
+                mode="all",
+                repo_root=Path(td),
+                db_path=Path(td) / "h.sqlite",
+                targets_override=[("go.mod", go_mod), ("go.sum", go_sum)],
+            )
+        finally:
+            sc.scan_dependencies = orig
+        osv_hits = [f for f in res["findings"] if f["source"] == "offline-osv"]
+        assert len(osv_hits) == 1, osv_hits
+    print("[PASS] Manifest + lockfile duplicate offline-osv hits deduplicated")
 
 
 if __name__ == "__main__":
@@ -119,4 +157,5 @@ if __name__ == "__main__":
     test_deep_iac_rules()
     test_single_file_intra_file_taint()
     test_triage_prompt_and_safety_invariant()
+    test_offline_osv_dedup()
     print("\nALL v4.5 LOCKFILE, IAC, FILE-TAINT & TRIAGE TESTS PASSED!")

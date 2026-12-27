@@ -520,3 +520,9 @@ Running log of what was built, measured, and discovered in each version.
   - 5-repo `--all` matrix PASS: `cJSON` (`--skip-tests`, `25` hits, `7.2s`), `NodeGoat` (`90` hits: `77` OSV, `5` mal, `4` rule, `3` `js-taint`, `1` secret, `10.8s`), `pygoat` (`93` hits: `75` OSV, `11` rule, `5` `python-taint`, `2` secret, `26.7s`), `govwa` (`19` hits incl. `CWE-942` CORS & `7` `go.mod`/`go.sum` OSV, `7.6s`), `mini-redis` (`11` `Cargo.lock` OSV, **`0` code/secret FPs**, `2.5s`).
   - Live `--triage` (`t=0.425`) on `NodeGoat` (`62.7s`, `4` triaged, `0` protected touched; caught ReDoS `0.2281` & exposed OOD downgrade on `eval` `contributions.js:32` at `0.4002`) & `pygoat` (`90.6s`, `11` triaged, `0` protected touched; kept writable mounts & `pickle.loads` `BLOCK`, downgraded `:ro` mount `0.4127`).
   - Cleaned 4 minor stale items in `README.md`, `docs/v4-plan.md`, `pyproject.toml` (`tokenizers`), and `backend/app.py`. Logged `govwa` `go.mod`/`go.sum` duplicate OSV & `triage` domain caveat in `docs/LIMITATIONS.md`.
+- **`v4.5.0` Final Polish & Release Prep (2026-12-27):**
+  - Deduplicated manifest + lockfile `offline-osv` hits by `(rule_id, title)` in `codeshield/scanner.py` (fixes `govwa` `go.mod` + `go.sum` doubles).
+  - Restricted `--triage` to in-domain `c_cpp`/`java` by default (`--triage-all-langs` opt-in) and moved `rerank_findings` after suppression filtering.
+  - Added `test_offline_osv_dedup()` + in-domain gating assertions to `test_v4_5_lockfiles_iac_triage.py`; **9/9 CI suites PASS**.
+  - Checked `frontend/`: `npm audit fix` leaves only 1 nested dev-only `tar@7.5.24` (`@tailwindcss/oxide@4.1.12`, no non-breaking patch yet); `vite v6.4.6` build PASS (`44.69s`).
+  - Built & verified fresh `dist/codeshield-4.5.0-py3-none-any.whl` (`98,140` bytes) outside the repo.
