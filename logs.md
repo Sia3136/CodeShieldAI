@@ -453,3 +453,12 @@ Running log of what was built, measured, and discovered in each version.
 - **Fixed `govwa` escaped-quote `template.HTML` literals** (`CWE-79: 8 → 6`) and **Ace Editor / `append("Token: ")` `CWE-312` noise + `static/js/libs/` skip** (`WebGoat`: **`334 → 58`, `-82.6%`; `CWE-312: 258 → 4`, `-98.4%`**).
 - **Refreshed `data/offline_osv.json` (`9.58 MB`):** `PyPI` (`2,510`), `npm` (`2,504`), `Maven` (`2,501`), **`Go` (`2,500`)**, and **`crates.io` (`2,500`)** — live hits verified on `govwa` (`2` `Go` OSV) and `mini-redis` (`6` `crates.io` OSV).
 - **Docs synced:** updated `README.md` (`v2.8 → v4.2`), `CHANGELOG.md` (`v4.1` + `v4.2`), `docs/LIMITATIONS.md`, `logs.md`, and `plan.md`. **All 6 offline test suites PASS.**
+
+---
+
+## v4.3 — Go/Rust AST, Cross-File Go Taint, Deep SSRF & CORS/Proto/ReDoS (DONE)
+- **Installed & wired `tree-sitter-go` + `tree-sitter-rust`:** extended `ml/parser_treesitter.py` (+ `_bundled/`, `pyproject.toml`, CI). Verified live: **`80` Go functions (`govwa`)** and **`149` Rust functions (`mini-redis`)**.
+- **Added `codeshield/taint_go.py`:** cross-file Go taint (`CWE-89/78/79/918/22`) wired into `codeshield/scanner.py`; live `govwa` check caught and fixed `stmt.QueryRow` prepared-statement FPs (`user/user.go:154`, `sqli/function.go:75`).
+- **Deep SSRF taint sinks (`CWE-918`):** `taint_python.py` (`requests.*`, `httpx.*`, `urllib.request.urlopen`) + `taint_js.py` (`fetch`, `axios.*`, `http.get`/`https.get`).
+- **New rules & fixes:** `CWE-942` CORS wildcard+credentials (hit in `govwa`), `CWE-1321` `Object.assign` Prototype Pollution, `CWE-1333` ReDoS nested quantifiers (`4` hits in `Vulnerable-Flask-App`); cleaned `codeshield/fixes.py` templates.
+- **CI:** added `codeshield/tests/test_v4_3_ast_taint_rules.py` — **7/7 offline suites PASS.**

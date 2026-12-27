@@ -4,6 +4,17 @@ All notable releases of **CodeShieldAI** are documented here. GitHub Releases ar
 
 ---
 
+## CodeShield v4.3 (In Development — Unreleased)
+**Date:** 2026-12-27
+
+- **Go & Rust AST parsing:** installed `tree-sitter-go` & `tree-sitter-rust` and extended `ml/parser_treesitter.py` (+ `_bundled/`, `pyproject.toml`, CI). Verified **`80`** Go functions in `govwa` and **`149`** Rust functions in `mini-redis`.
+- **Cross-file Go taint (`codeshield/taint_go.py`):** wired into `codeshield/scanner.py` (`CWE-89`, `CWE-78`, `CWE-79`, `CWE-918`, `CWE-22`). Respects `strconv.Atoi`, `HTMLEscapeString`, `filepath.Clean`, and prepared `stmt.Query`/`stmt.QueryRow`/`stmt.Exec`.
+- **Deep SSRF taint sinks (`CWE-918`):** added `requests.*`, `httpx.*`, `urllib.request.urlopen` to `taint_python.py`, and `fetch`, `axios.*`, `http.get`/`https.get` to `taint_js.py`.
+- **New vulnerability rules & fix templates:** added **CORS wildcard + credentials (`CWE-942`)**, **Prototype Pollution (`CWE-1321` `Object.assign`)**, and **ReDoS nested quantifiers (`CWE-1333`)** in `hybrid_detection.py` (+ `_bundled/`), plus cleaned duplicate keys & added `CWE-242/295/327/942/1333` templates in `codeshield/fixes.py`.
+- **CI:** added `codeshield/tests/test_v4_3_ast_taint_rules.py` (**7/7 offline suites PASS**).
+
+---
+
 ## CodeShield v4.2 (In Development — Unreleased)
 **Date:** 2026-12-26 · **Commits:** `2676aff` + `v4.2.1`
 

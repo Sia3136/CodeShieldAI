@@ -19,6 +19,8 @@ ml = [
     "tree-sitter-c",
     "tree-sitter-cpp",
     "tree-sitter-java",
+    "tree-sitter-go",
+    "tree-sitter-rust",
 ]
 
 [project.scripts]

@@ -21,7 +21,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install minimal dependencies
-        run: pip install numpy tree-sitter tree-sitter-c tree-sitter-cpp tree-sitter-java
+        run: pip install numpy tree-sitter tree-sitter-c tree-sitter-cpp tree-sitter-java tree-sitter-go tree-sitter-rust
 
       - name: Run v2.6 offline suite
         run: python codeshield/tests/test_v2_6_offline.py
@@ -40,3 +40,6 @@ jobs:
 
       - name: Run v4.2 Go/Rust/Java SQLi & gate suite
         run: python codeshield/tests/test_v4_2_lang_rules.py
+
+      - name: Run v4.3 Go/Rust AST, cross-file taint, SSRF & CORS/ReDoS suite
+        run: python codeshield/tests/test_v4_3_ast_taint_rules.py

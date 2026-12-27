@@ -232,4 +232,9 @@ See the full actionable breakdown in [docs/v4-plan.md](docs/v4-plan.md) and benc
 
 ## CodeShield v4.2 (Completed — `v4.2.1`)
 - **Done:** Go rules (`govwa`: `1 → 13` real hits, `0` FP on `Prepare`), Rust rules (`mini-redis`: `0` code/secret FPs + `6` live `crates.io` OSV), Java `CWE-89` SQLi (`WebGoat`: `0 → 2`), `CWE-312` + `static/js/libs/` cleanup (`WebGoat`: `334 → 58`, `CWE-312: 258 → 4`), `.adoc`/`src/it/`/`-min.js` gate fixes, `codeshield scan --history` (past-commit redacted secret audit), 5-ecosystem `offline_osv.json` (`9.58 MB`: `PyPI`/`npm`/`Maven`/`Go`/`crates.io`), synced `_bundled/`, all docs updated (`README.md`, `CHANGELOG.md`, `LIMITATIONS.md`, `logs.md`, `plan.md`), **6/6 CI suites PASS**.
-- **Next optional (`v4.3`):** add `tree-sitter-rust`/`tree-sitter-go`, Go cross-file taint, deep SSRF / Prototype Pollution / CORS / ReDoS, and **FP-triage fine-tuning**.
+- **Next optional (`v4.3` — DONE!):**
+  - ✅ `tree-sitter-go` (`80` fns) & `tree-sitter-rust` (`149` fns) AST parsing (`parser_treesitter.py`, `_bundled/`, CI).
+  - ✅ Cross-file Go taint (`codeshield/taint_go.py`, `stmt.QueryRow` prepared-statement fix).
+  - ✅ Deep SSRF sinks (`taint_python.py`, `taint_js.py`) + `CWE-942` CORS, `CWE-1321` `Object.assign`, `CWE-1333` ReDoS + cleaned `fixes.py`.
+  - ✅ `codeshield/tests/test_v4_3_ast_taint_rules.py` (**7/7 CI suites PASS**).
+- **Next optional (`v4.4`):** **FP-triage fine-tuning** (small `Qwen` reranker: TP vs FP on flagged rule hits), Java Spring `@Query` / ORM taint, and Broken Access Control / IDOR route checks.

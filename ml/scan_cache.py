@@ -72,6 +72,7 @@ RULE_KEYWORDS: Dict[str, Tuple[str, ...]] = {
     "xxe": ("xml", "minidom", "lxml", "domparser", "documentbuilder", "saxparser"),
     "ssrf": ("fetch(", "requests.", "urllib", "http.get", "axios", "http.newrequest"),
     "xss_tls": ("template.html", "insecureskipverify", "danger_accept_invalid_certs", "md5", "sha1"),
+    "cors_proto_redos": ("access-control-allow-origin", "allow_origins", "__proto__", "constructor", "prototype", "re.compile", "new regexp", "object.assign"),
     "path_traversal": ("../", "..\\"),
     "iac_k8s": ("privileged", "hostnetwork", "hostpid", "hostipc", "docker.sock", "runasuser", "allowprivilegeescalation"),
 }

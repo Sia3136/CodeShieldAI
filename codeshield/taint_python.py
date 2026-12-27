@@ -37,6 +37,13 @@ SINKS: Dict[str, Tuple[str, str, str]] = {
     "conn.execute": ("CWE-89", "CRITICAL", "SQL Injection (tainted input reaches conn.execute)"),
     "db.execute": ("CWE-89", "CRITICAL", "SQL Injection (tainted input reaches db.execute)"),
     "open": ("CWE-22", "HIGH", "Path Traversal risk (tainted input reaches open)"),
+    "requests.get": ("CWE-918", "HIGH", "SSRF (tainted URL reaches requests.get)"),
+    "requests.post": ("CWE-918", "HIGH", "SSRF (tainted URL reaches requests.post)"),
+    "requests.put": ("CWE-918", "HIGH", "SSRF (tainted URL reaches requests.put)"),
+    "requests.delete": ("CWE-918", "HIGH", "SSRF (tainted URL reaches requests.delete)"),
+    "httpx.get": ("CWE-918", "HIGH", "SSRF (tainted URL reaches httpx.get)"),
+    "httpx.post": ("CWE-918", "HIGH", "SSRF (tainted URL reaches httpx.post)"),
+    "urllib.request.urlopen": ("CWE-918", "HIGH", "SSRF (tainted URL reaches urllib.request.urlopen)"),
 }
 
 

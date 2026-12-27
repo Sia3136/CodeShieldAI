@@ -90,7 +90,10 @@ _(`*` = `--skip-tests` / `--skip-examples` used. `logicalhacking/DVJA` returned 
 
 ---
 
-## 4. Resolved Limitations (No Longer Open as of `v4.2.1`)
+## 4. Resolved Limitations (No Longer Open as of `v4.3`)
+- ~~Missing Rust & Go AST function parsing~~ → Added `tree-sitter-go` (`80` fns in `govwa`) & `tree-sitter-rust` (`149` fns in `mini-redis`).
+- ~~No cross-file Go taint~~ → Added `codeshield/taint_go.py` (`CWE-89/78/79/918/22`); live `govwa` test caught and fixed `stmt.QueryRow` prepared-statement FPs.
+- ~~Shallow SSRF & missing CORS/ReDoS/Object.assign rules~~ → Added deep `CWE-918` sinks to `taint_python.py` & `taint_js.py`, plus `CWE-942` (CORS), `CWE-1321` (`Object.assign`), and `CWE-1333` (ReDoS).
 - ~~No Git-history secret leak check~~ → Added `codeshield scan --history [--max-commits N]` (redacted, catches deleted leaks from earlier commits).
 - ~~`WebGoat` JS `token` / Ace Editor `CWE-312` noise (`258` hits)~~ → Down to **`4` real hits (`-98.4%`)**; total `WebGoat` hits **`334 → 58` (`-82.6%`)**.
 - ~~Go `template.HTML` escaped-quote literal FPs (`user.go:70,76`)~~ → Fixed (`CWE-79: 8 → 6`).

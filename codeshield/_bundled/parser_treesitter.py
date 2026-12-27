@@ -52,7 +52,7 @@ def char_span_to_lines(
 
 
 def _load_ts_parser(language: str):
-    """Load a tree-sitter Parser for C, C++, or Java (supports tree-sitter >= 0.22)."""
+    """Load a tree-sitter Parser for C, C++, Java, Go, or Rust (supports tree-sitter >= 0.22)."""
     try:
         from tree_sitter import Language, Parser
         if language == "cpp":
@@ -61,6 +61,12 @@ def _load_ts_parser(language: str):
         elif language == "java":
             import tree_sitter_java as tsjava
             lang = Language(tsjava.language())
+        elif language == "go":
+            import tree_sitter_go as tsgo
+            lang = Language(tsgo.language())
+        elif language == "rust":
+            import tree_sitter_rust as tsrust
+            lang = Language(tsrust.language())
         else:
             import tree_sitter_c as tsc
             lang = Language(tsc.language())
@@ -75,6 +81,10 @@ def _detect_c_lang(file_path: str) -> str:
         return "cpp"
     if ext == ".java":
         return "java"
+    if ext == ".go":
+        return "go"
+    if ext == ".rs":
+        return "rust"
     return "c"
 
 
@@ -136,11 +146,14 @@ def parse_functions_from_code(
     tree = parser.parse(source_bytes)
     functions: List[ParsedFunction] = []
 
-    target_node_types = (
-        {"method_declaration", "constructor_declaration"}
-        if lang == "java"
-        else {"function_definition"}
-    )
+    if lang == "java":
+        target_node_types = {"method_declaration", "constructor_declaration"}
+    elif lang == "go":
+        target_node_types = {"function_declaration", "method_declaration"}
+    elif lang == "rust":
+        target_node_types = {"function_item"}
+    else:
+        target_node_types = {"function_definition"}
 
     stack = [tree.root_node]
     while stack:
@@ -149,7 +162,7 @@ def parse_functions_from_code(
             start_line = base_line + node.start_point[0]
             end_line = base_line + node.end_point[0]
             func_code = source_bytes[node.start_byte:node.end_byte].decode("utf-8", errors="replace")
-            if lang == "java":
+            if lang in {"java", "go", "rust"}:
                 name_node = node.child_by_field_name("name")
                 func_name = (
                     source_bytes[name_node.start_byte:name_node.end_byte].decode("utf-8", errors="ignore")

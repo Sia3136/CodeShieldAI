@@ -1327,6 +1327,31 @@ def _scan_generic(code: str, fname: str) -> List[Dict[str, Any]]:
                     "Sanitize objects before merging. Use `Object.create(null)` for dictionaries "
                     "or libraries like `lodash.merge` with prototype pollution protection."
                 ))
+        if re.search(r'\bObject\.assign\s*\(\s*\{\s*\}\s*,\s*req\.(body|query|params)', stripped):
+            findings.append(_finding(
+                "CWE-1321", "Prototype Pollution Risk (Object.assign from Request)", "MEDIUM", i, stripped,
+                "Directly assigning untrusted request objects can copy dangerous keys (`__proto__`, `constructor`).",
+                "Allowlist expected fields explicitly instead of calling `Object.assign({}, req.body)`."
+            ))
+
+        # --- CORS wildcard with credentials (CWE-942) ---
+        window_ctx = " ".join(lines[max(0, i - 2):min(len(lines), i + 4)])
+        if re.search(r'(Access-Control-Allow-Origin["\']?\s*[,:]\s*["\']\*["\']|allow_origins\s*=\s*\[\s*["\']\*["\']\s*\])', stripped, re.IGNORECASE):
+            if re.search(r'(credentials["\']?\s*[:=,]\s*["\']?true|allow_credentials\s*=\s*True)', window_ctx, re.IGNORECASE):
+                findings.append(_finding(
+                    "CWE-942", "Permissive CORS Policy (Wildcard Origin with Credentials)", "HIGH", i, stripped,
+                    "Combining wildcard `*` CORS origin with credentials enabled exposes authenticated responses to arbitrary sites.",
+                    "Restrict `Access-Control-Allow-Origin` / `allow_origins` to explicit trusted origins."
+                ))
+
+        # --- ReDoS: catastrophic nested quantifiers in regex (CWE-1333) ---
+        if re.search(r'(re\.compile|re\.match|re\.search|new\s+RegExp|\/[^\/\n]+\/[gimsuy]*)', stripped):
+            if re.search(r'\([^()]*[+*][^()]*\)[+*]', stripped):
+                findings.append(_finding(
+                    "CWE-1333", "Potential ReDoS (Nested Quantifiers in Regex)", "MEDIUM", i, stripped,
+                    "Nested quantifiers like `(a+)+` or `(\\w+)*` can cause exponential backtracking on crafted input.",
+                    "Rewrite regex without nested quantifiers or use a linear-time engine (e.g., `re2`)."
+                ))
 
         # --- eval with user input (ignore eval(...) inside quoted string literals) ---
         stripped_no_str = re.sub(r"""(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')""", '""', stripped)

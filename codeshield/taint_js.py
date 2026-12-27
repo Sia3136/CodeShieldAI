@@ -27,6 +27,7 @@ SINKS: List[Tuple[str, str, str, str, re.Pattern]] = [
     ("CWE-78", "OS Command Injection", "CRITICAL", "Use execFile()/spawn() with an argument array instead of exec().", re.compile(r"\b(?:child_process\.)?(?:exec|execSync)\s*\(([^)]+)\)")),
     ("CWE-89", "SQL Injection", "CRITICAL", "Use parameterized queries (`?` / `$1` placeholders) instead of template/concat SQL.", re.compile(r"\b(?:db|pool|client|conn|connection)?\.?(?:query|execute)\s*\(([^)]+)\)")),
     ("CWE-79", "Reflected XSS", "HIGH", "HTML-encode or return JSON (`res.json`) instead of passing raw input to `res.send`.", re.compile(r"\bres\.(?:send|write)\s*\(([^)]+)\)")),
+    ("CWE-918", "SSRF", "HIGH", "Validate URL scheme/hostname against an explicit allowlist before outbound HTTP requests.", re.compile(r"\b(?:fetch|axios\.(?:get|post|put|delete)|https?\.get)\s*\(([^,)]+)")),
 ]
 
 IMPORT_RE = re.compile(

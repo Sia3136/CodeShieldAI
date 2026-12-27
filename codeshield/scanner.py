@@ -291,6 +291,7 @@ def run_scan(
     unscanned: List[Dict[str, Any]] = []
     py_files_for_taint: Dict[str, str] = {}
     js_files_for_taint: Dict[str, str] = {}
+    go_files_for_taint: Dict[str, str] = {}
     file_texts: Dict[str, str] = {}
     files_scanned = 0
     suppressed_count = 0
@@ -343,6 +344,8 @@ def run_scan(
             py_files_for_taint[rel_path] = code
         elif ext in {".js", ".ts", ".mjs", ".cjs"}:
             js_files_for_taint[rel_path] = code
+        elif ext == ".go":
+            go_files_for_taint[rel_path] = code
 
         # 1. Secrets (built-in redacted + optional local gitleaks)
         all_findings.extend(scan_secrets_in_text(code, rel_path))
@@ -448,6 +451,10 @@ def run_scan(
         from .taint_js import analyze_js_files
         js_taint_res = analyze_js_files(js_files_for_taint)
         all_findings.extend(js_taint_res["findings"])
+    if len(go_files_for_taint) >= 1 and mode in ("range", "all"):
+        from .taint_go import analyze_go_files
+        go_taint_res = analyze_go_files(go_files_for_taint)
+        all_findings.extend(go_taint_res["findings"])
 
     # Attach fingerprints and filter SQLite suppressions + inline `# codeshield: ignore`
     active_findings: List[Dict[str, Any]] = []
