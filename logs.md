@@ -543,3 +543,4 @@ Running log of what was built, measured, and discovered in each version.
   - Created `docs/GETTING_STARTED.md` (plain-English guide to all 7 access modes, 6 requiring **zero `.env` creds**).
   - Replaced legacy `v1` `docs/README.md` with clean `v5.2` docs index; moved lone `rules/README.md` → `docs/rules-overview.md` and removed empty `rules/` folder (`data_eval/` kept because `ml/eval_v2_8.py` uses it).
   - Fixed `.env.example` (`JWT_SECRET` → `JWT_SECRET_KEY`, added `ENCRYPTION_KEY`, `FRONTEND_URL`, `DATABASE_URL`, `REDIS_URL`, `SENTRY_DSN`, and `CODESHIELD_*` caps).
+  - Archived `33` historical `v2_*`/`v3_*`/`export_meta.json` reports → `reports/archive/` (`38 → 5` active files) and `v3-plan.md`, `v4-plan.md`, `rules-overview.md` → `docs/archive/`. Added full deployment-target system map to `docs/GETTING_STARTED.md`.
