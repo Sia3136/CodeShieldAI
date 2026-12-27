@@ -539,3 +539,7 @@ Running log of what was built, measured, and discovered in each version.
   - Added `backend/jobs.py` (`POST /scan/repository/async` + `GET /jobs/{job_id}`, bounded worker pool, optional `REDIS_URL` with in-memory TTL fallback).
   - Added `backend/storage.py` (SQLAlchemy 2.x supporting `DATABASE_URL` Postgres or local SQLite) + optional `SENTRY_DSN` hook in `backend/app.py`.
   - Added `codeshield/tests/test_v5_2_cloud_and_jobs.py` (**11/11 offline CI suites PASS**). All `v5` code & infra artifacts are now complete — ready to deploy to Fly.io/Modal whenever desired!
+- **Docs & Folder Cleanup (2026-12-28):**
+  - Created `docs/GETTING_STARTED.md` (plain-English guide to all 7 access modes, 6 requiring **zero `.env` creds**).
+  - Replaced legacy `v1` `docs/README.md` with clean `v5.2` docs index; moved lone `rules/README.md` → `docs/rules-overview.md` and removed empty `rules/` folder (`data_eval/` kept because `ml/eval_v2_8.py` uses it).
+  - Fixed `.env.example` (`JWT_SECRET` → `JWT_SECRET_KEY`, added `ENCRYPTION_KEY`, `FRONTEND_URL`, `DATABASE_URL`, `REDIS_URL`, `SENTRY_DSN`, and `CODESHIELD_*` caps).
