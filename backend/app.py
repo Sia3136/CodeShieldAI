@@ -116,6 +116,7 @@ _QWEN_ONNX_PATHS = {
     "c_cpp": _REPO_ROOT / "models" / "qwen_v2_5_onnx",
     "java": _REPO_ROOT / "models" / "qwen_v3_2_java_onnx",
 }
+MODAL_INFERENCE_URL = os.getenv("MODAL_INFERENCE_URL", "").strip()
 
 # ── Production Abuse Caps, Sliding-Window Rate Limiter & Prometheus Metrics (v5.1) ──
 MAX_SNIPPET_BYTES = int(os.getenv("CODESHIELD_MAX_SNIPPET_BYTES", "512000"))  # 512 KB cap
@@ -217,6 +218,49 @@ def _score_qwen_onnx(code: str, filename: str) -> Dict[str, Any]:
     model_dir = _QWEN_ONNX_PATHS.get(lang)
     onnx_file = (model_dir / "model_int8_wo.onnx") if model_dir else None
     if not onnx_file or not onnx_file.exists():
+        # Serverless fallback: delegate to Modal ONNX worker when local weights aren't mounted
+        if MODAL_INFERENCE_URL and lang in {"c_cpp", "java"}:
+            try:
+                import requests as _req
+                resp = _req.post(
+                    MODAL_INFERENCE_URL,
+                    json={"language": lang, "text": code},
+                    timeout=90,
+                )
+                resp.raise_for_status()
+                mdata = resp.json()
+                if "error" in mdata:
+                    raise RuntimeError(mdata["error"])
+                prob = float(mdata["prob"])
+                thr = float(mdata.get("threshold", 0.5))
+                is_vuln = bool(mdata.get("flagged", prob >= thr))
+                return {
+                    "model": "Qwen2.5-Coder-1.5B",
+                    "language": lang,
+                    "available": True,
+                    "backend": "modal",
+                    "score": round(prob * 100.0, 2),
+                    "calibrated_prob": round(prob, 4),
+                    "threshold": thr,
+                    "vulnerable": is_vuln,
+                    "severity": "High" if prob >= 0.82 else ("Medium" if is_vuln else "Low"),
+                    "decision": "WARN" if is_vuln else "PASS",
+                    "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
+                    "benchmark_ref": MODEL_BENCHMARKS["Qwen2.5-Coder-1.5B"].get(lang),
+                }
+            except Exception as exc:
+                return {
+                    "model": "Qwen2.5-Coder-1.5B",
+                    "language": lang,
+                    "available": False,
+                    "backend": "modal",
+                    "error": f"Modal inference failed: {exc}",
+                    "score": None,
+                    "vulnerable": False,
+                    "severity": "Low",
+                    "latency_ms": round((time.perf_counter() - t0) * 1000, 1),
+                    "benchmark_ref": MODEL_BENCHMARKS["Qwen2.5-Coder-1.5B"].get(lang),
+                }
         return {
             "model": "Qwen2.5-Coder-1.5B",
             "language": lang,
@@ -645,9 +689,10 @@ def get_model_benchmarks():
     return {
         "models": MODEL_BENCHMARKS,
         "qwen_onnx_available": {
-            lang: (p / "model_int8_wo.onnx").exists()
+            lang: (p / "model_int8_wo.onnx").exists() or bool(MODAL_INFERENCE_URL)
             for lang, p in _QWEN_ONNX_PATHS.items()
         },
+        "qwen_backend": "local" if any((p / "model_int8_wo.onnx").exists() for p in _QWEN_ONNX_PATHS.values()) else ("modal" if MODAL_INFERENCE_URL else "unavailable"),
     }
 
 

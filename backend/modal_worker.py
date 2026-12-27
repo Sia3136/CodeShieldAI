@@ -106,13 +106,69 @@ try:
         @modal.enter()
         def warmup(self):
             self.models_root = Path("/models")
+            self._sessions: Dict[str, Any] = {}
+
+        def _get_bundle(self, language: str):
+            if language in self._sessions:
+                return self._sessions[language]
+            import onnxruntime as ort
+            from tokenizers import Tokenizer
+
+            model_dir = self.models_root / MODEL_SUBDIRS[language]
+            model_path = model_dir / "model_int8_wo.onnx"
+            tok_path = model_dir / "tokenizer" / "tokenizer.json"
+            if not model_path.exists() or not tok_path.exists():
+                raise FileNotFoundError(f"Model files missing under {model_dir}")
+
+            meta_path = model_dir / "export_meta.json"
+            temp = 1.0
+            threshold = 0.425 if language == "fp_triage" else 0.50
+            if meta_path.exists():
+                meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                cal = meta.get("calibration") or meta.get("calibration_v2_4") or {}
+                if language != "fp_triage":
+                    temp = float(cal.get("temperature", 1.0))
+                    threshold = float(cal.get("default_warn_threshold", threshold))
+
+            tok = Tokenizer.from_file(str(tok_path))
+            opts = ort.SessionOptions()
+            opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+            opts.intra_op_num_threads = max(1, min(4, os.cpu_count() or 4))
+            sess = ort.InferenceSession(str(model_path), sess_options=opts, providers=["CPUExecutionProvider"])
+            bundle = (tok, sess, temp, threshold)
+            self._sessions[language] = bundle
+            return bundle
 
         @modal.fastapi_endpoint(method="POST")
         def score(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+            import numpy as np
+
             lang = str(payload.get("language", "")).strip()
             text = str(payload.get("text", ""))
-            max_len = int(payload.get("max_len", 2048))
-            return score_local_onnx(self.models_root, lang, text, max_len=max_len)
+            if lang not in MODEL_SUBDIRS:
+                return {"error": f"Unsupported language '{lang}'. Allowed: {sorted(MODEL_SUBDIRS)}"}
+            if not text.strip():
+                return {"error": "text must not be empty"}
+            cap = 768 if lang == "fp_triage" else 2048
+            max_len = max(16, min(int(payload.get("max_len", cap)), cap))
+
+            tok, sess, temp, threshold = self._get_bundle(lang)
+            tok.enable_truncation(max_length=max_len)
+            enc = tok.encode(text)
+            logits = sess.run(None, {
+                "input_ids": np.array([enc.ids], dtype=np.int64),
+                "attention_mask": np.array([enc.attention_mask], dtype=np.int64),
+            })[0]
+            margin = float(logits[0, 1] - logits[0, 0]) / max(0.05, temp)
+            prob = round(_sigmoid(margin), 4)
+            return {
+                "language": lang,
+                "prob": prob,
+                "score": round(prob * 100.0, 2),
+                "threshold": threshold,
+                "flagged": bool(prob >= threshold),
+                "tokens": len(enc.ids),
+            }
 
 except ImportError:
     # Modal is optional locally; pure helper `score_local_onnx` remains importable/testable.

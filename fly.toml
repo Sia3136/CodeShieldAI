@@ -16,6 +16,7 @@ primary_region = "sin"
   CODESHIELD_REPO_RATE_LIMIT_RPM = "10"
   CODESHIELD_MAX_REPO_MB = "50"
   CODESHIELD_MAX_CONCURRENT_SCANS = "2"
+  MODAL_INFERENCE_URL = "https://sia3136--codeshield-onnx-inference-codeshieldscorer-score.us-east.modal.run"
 
 [http_service]
   internal_port = 8000
