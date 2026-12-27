@@ -18,20 +18,23 @@
 | **GitHub CI/CD PR & post-push** | [`.github/workflows/codeshield-pr.yml`](.github/workflows/codeshield-pr.yml) | Unbypassable PR gate (rules + taint + deps + optional ML + SARIF) | `~5–20s` |
 | **Full repo CLI audit** | `codeshield scan --all --smart-ml --skip-tests --skip-examples` | Full rules + cross-file taint + 5-eco OSV + 2-stage ML (`65–95%` skipped) | `5–45s` |
 | **Web dashboard** | `backend/app.py` + `frontend/` | Unified `/scan`, `/scan/compare` (CodeBERT vs GraphCodeBERT vs Qwen), `/scan/repository` | Live / self-hosted |
+| **FP-triage reranker *(scaffold)*** | `codeshield scan --triage` | `0.5B` reranker on rule hits only *(Kaggle training in progress)* | TBD |
 
 > **What about leaks in an *earlier* push?**
 > `--staged` and `--range` only scan *new* changes. To catch a secret committed or pushed earlier (even if deleted in a later commit or bypassed with `--no-verify`), run **`python -m codeshield scan --history --max-commits 200`** — it flags the exact commit hash with redacted values so you can rotate the credential and clean history.
 
 ---
 
-## Verified Highlights (`v4.2`, 19 Real-World Repos + Live ONNX)
+## Verified Highlights (`v4.5`, 19 Real-World Repos + Live ONNX)
 
 ### 1. Deterministic Real-Repo Benchmarks (100% Offline)
 - **`expressjs/express`** (`--skip-tests --skip-examples`): **`PASS`, `0` hits** (`60 → 0`)
 - **`pallets/flask`**: **`0` rule/secret FPs** (`1` `LOW` CLI env-var open + `9` live `offline-osv`)
 - **`fastapi/fastapi`** (`--skip-tests --skip-examples`): **`0` false `BLOCK`s** (`4` warnings across `2,035` files)
 - **`spring-projects/spring-petclinic`**: **`0` rule/secret FPs** (`13` live `offline-osv`)
-- **`tokio-rs/mini-redis` (Rust)**: **`0` rule/secret FPs** (`6` live `crates.io` `offline-osv`)
+- **`OWASP/NodeGoat` (lockfile check)**: **`77` live transitive `offline-osv` CVEs** (`package-lock.json` + `package.json`), **`5` malicious `CWE-506`**, `3` `js-taint`, `1` `CWE-1333` ReDoS
+- **`tokio-rs/mini-redis` (Rust)**: **`0` code/secret FPs** + **`11` live `crates.io` `offline-osv`** (`Cargo.lock` added `5` hidden transitive CVEs)
+- **`adeyosemanputra/pygoat`**: **`python-taint: 4 → 5`** (deep SSRF `CWE-918`) + **`75` live PyPI advisories**
 - **`0c34/govwa` (vuln Go)**: **`BLOCK`, `13` real hits** (`2` `CWE-89`, `6` `CWE-79`, `3` `CWE-327`, `2` live `Go` `offline-osv`, `0` FP on `Prepare`)
 - **`WebGoat/WebGoat` (vuln Java, `--skip-tests`)**: **`BLOCK`, `334 → 58` (`-82.6%`)**, `CWE-312: 258 → 4`, `Java CWE-89: 0 → 2`, `31` live `offline-osv`
 - **`OWASP/juice-shop`**: **`BLOCK`, `393 → 102`** (`-74%` w/ `--skip-tests`), caught **`2` real `Zip-Slip` archives** & `11` live `offline-osv`
@@ -73,7 +76,7 @@ python -m codeshield download-models
 python -m codeshield update-db
 ```
 
-### Offline Verification Suite (`6/6` in GitHub Actions CI)
+### Offline Verification Suite (`9/9` in GitHub Actions CI)
 ```bash
 python codeshield/tests/test_v2_6_offline.py
 python codeshield/tests/test_v2_7_pr_scan.py
@@ -81,6 +84,9 @@ python codeshield/tests/test_v3_1_rules.py
 python codeshield/tests/test_v3_3_taint_js.py
 python codeshield/tests/test_v4_1_regressions.py
 python codeshield/tests/test_v4_2_lang_rules.py
+python codeshield/tests/test_v4_3_ast_taint_rules.py
+python codeshield/tests/test_v4_4_idor_and_orm.py
+python codeshield/tests/test_v4_5_lockfiles_iac_triage.py
 ```
 
 ---

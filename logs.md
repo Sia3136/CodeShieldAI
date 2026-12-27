@@ -318,12 +318,12 @@ Running log of what was built, measured, and discovered in each version.
 
 ## v3.2 / v3.3 — OOD Eval Pipeline, JS/TS Cross-File Taint & Offline OSV Updater (DONE — Kaggle OOD Running)
 - **Shipped (`1380fb5`):**
-  - `ml/eval_v3_2_ood.py` + `notebooks/v3_2_ood_and_export.ipynb` — evaluates `python` and `javascript` on unseen Zenodo `(vul_code, patch)` pairs (`PR-AUC`, `ROC-AUC`, `F1`, `FPR`, pairwise ranking accuracy) and exports **`java`** (`MatMulNBits` INT8 WO, `--opset 18 --skip-fp32-after-quant`).
+  - `ml/eval_v3_2_ood.py` + `notebooks/archive/v3_2_ood_and_export.ipynb` — evaluates `python` and `javascript` on unseen Zenodo `(vul_code, patch)` pairs (`PR-AUC`, `ROC-AUC`, `F1`, `FPR`, pairwise ranking accuracy) and exports **`java`** (`MatMulNBits` INT8 WO, `--opset 18 --skip-fp32-after-quant`).
   - `models/codeshield-v3-2-ood-and-adapters.zip` (`113.57 MB`, gitignored) — single Kaggle upload bundle with all 3 `v3.2` adapters + `data_Python.csv` + `data_JavaScript.csv`.
   - `codeshield/taint_js.py` — cross-file JS/TS call-graph & taint tracer wired into `codeshield/scanner.py` (`CWE-94`, `CWE-78`, `CWE-89`, `CWE-79`; respects parameterized SQL & `escapeHtml`/sanitizers).
   - `codeshield/tests/test_v3_3_taint_js.py` (4/4 PASS) + added to `.github/workflows/codeshield-tests.yml`.
   - `scripts/update_offline_osv.py` — refreshes `data/offline_osv.json` from OSV.dev bulk dumps (`PyPI`, `npm`, `Maven`).
-- **In Progress:** Kaggle run of `notebooks/v3_2_ood_and_export.ipynb` (user will paste OOD results + exported `java` ONNX once finished).
+- **In Progress:** Kaggle run of `notebooks/archive/v3_2_ood_and_export.ipynb` (user will paste OOD results + exported `java` ONNX once finished).
 
 ---
 
@@ -411,7 +411,7 @@ Running log of what was built, measured, and discovered in each version.
 - **All 5 offline test suites PASS** (including `test_bundled_wheel_sync`).
 - **Live Java `MatMulNBits` INT8 ONNX verified offline (`models/qwen_v3_2_java_onnx/`, `2,412.3 MB`):**
   - Fixed `merge_and_export_onnx.py` (`fecb24b`) so `--skip-fp32-after-quant` keeps `model_int8_wo.onnx.data`, and fixed relative import in `windowing.py` (`21b789d`).
-  - Added CPU-only export notebook `notebooks/v3_2_export_java_onnx_cpu.ipynb` (`226461c`).
+  - Added CPU-only export notebook `notebooks/archive/v3_2_export_java_onnx_cpu.ipynb` (`226461c`).
   - Live CPU inference (`T=1.1616`, `warn=0.505`, `strict=0.75`, load `59.26s`):
     - `safe_java` (`getPetName`): **`0.0597` (`PASS`)** in **`1.23s`**
     - `vuln_java` (`findUser` SQLi): **`0.8558` (`WARN`, above strict `0.75`)** in **`1.99s`**

@@ -1,6 +1,6 @@
 # CodeShield v2: version-wise plan
 
-> **Current Status:** `v1.0.0` ✅ · `v2.0.0`–`v2.8.0` ✅ · **`v3.1.0`–`v3.4.0` ✅ (Complete v3 Release live!)** See [logs.md](logs.md), [CHANGELOG.md](CHANGELOG.md), and `reports/`.
+> **Current Status:** `v1.0.0` ✅ · `v2.0.0`–`v2.8.0` ✅ · `v3.1.0`–`v3.4.0` ✅ (Release live) · **`v4.1`–`v4.5.0` ✅ (9/9 CI suites; `v4.4` `0.5B` FP-triage training on Kaggle).** See [logs.md](logs.md), [CHANGELOG.md](CHANGELOG.md), [docs/LIMITATIONS.md](docs/LIMITATIONS.md), and `reports/`.
 
 ## The product
 
@@ -221,7 +221,7 @@ The commit hook must read the **staged** content, not just the file on disk. Run
 
 ---
 
-## CodeShield v4.1 (In Progress — Core Stack Verified)
+## CodeShield v4.1 (Completed — `4.1.x`)
 See the full actionable breakdown in [docs/v4-plan.md](docs/v4-plan.md) and benchmark results in [reports/v4_1_real_repo_eval.md](reports/v4_1_real_repo_eval.md):
 - **`4.1.1` Bugs & schema (code DONE; OSV snapshot pending):** unified offline OSV schema (`deps.py` ↔ `update_offline_osv.py`), fixed `merge_and_export_onnx.py` metadata (`--language`/`--thresholds-json`), added `.tar`/`.tgz`/`.gz` archive gate (`inspect_tar_safe()`), inline `# codeshield: ignore` / `// codeshield: ignore` comments. *(Pending: generate real `data/offline_osv.json`.)*
 - **`4.1.2` Real-repo FP tuning (DONE, verified in `task-1044`):** `express` (`60→50` all, `0 PASS` w/ `--skip-tests --skip-examples`), `vulnerable-node` (`24→23`), `DVWA` (PHP static DDL precedence fix in unit tests; re-clone pending), `cJSON` (`26` literal-source `strcpy` → `MEDIUM`/`WARN`), `flask` (CLI `os.environ` → `LOW`), `spring-petclinic` (`0 PASS`).
