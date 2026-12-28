@@ -241,6 +241,7 @@ def _score_qwen_onnx(code: str, filename: str) -> Dict[str, Any]:
                     "backend": "modal",
                     "score": round(prob * 100.0, 2),
                     "calibrated_prob": round(prob, 4),
+                    "temperature": float(mdata.get("temperature", 1.0)),
                     "threshold": thr,
                     "vulnerable": is_vuln,
                     "severity": "High" if prob >= 0.82 else ("Medium" if is_vuln else "Low"),

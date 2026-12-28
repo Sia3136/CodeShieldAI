@@ -168,6 +168,7 @@ try:
                 "language": lang,
                 "prob": prob,
                 "score": round(prob * 100.0, 2),
+                "temperature": temp,
                 "threshold": threshold,
                 "flagged": bool(prob >= threshold),
                 "tokens": len(ids),
