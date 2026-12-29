@@ -580,3 +580,8 @@ Running log of what was built, measured, and discovered in each version.
   - `backend/hybrid_detection.py` (+ `_bundled/`): downgrades bounded numeric `sprintf` into fixed `char[>=16]` (`cJSON` `19→15` BLOCK, `zlib` `24→22`), clarifies `CWE-502` `pickle` guidance (`safetensors`/`ONNX`), bumped `RULES_VERSION = "rules-v5.4"`.
   - 8-repo live re-test: **`cobra` `BLOCK 4 → PASS 0`**, **`logrus` `BLOCK 8 → WARN 4 (0 BLOCK)`**, **`gin` `BLOCK 17 → BLOCK 3`**, **`axios` `14 → 11`**, `NodeGoat` `55 → 53` (`9 BLOCK` kept), `pygoat` `45` (`10 BLOCK` kept).
   - Added `codeshield/tests/test_v5_4_precision_fixes.py` (**13/13 CI suites wired**).
+- **`v5.5` Streaming Full-History Secret Scanner & 23-Repo Audit (`reports/v5_5_sia3136_history_audit.md`, 2026-12-29):**
+  - Upgraded `scan_git_history_secrets()` to streaming `git log --all --no-merges --no-textconv --no-ext-diff -p -U0 --diff-filter=AM`, incremental SQLite `history_scan_state` checkpoint (`last_commit..HEAD`), `(rule_id, sha256)` dedup, `still_in_head`, shallow-clone warning, and `--all --with-history`.
+  - Caught & fixed `BidCraft` `.docx` `textconv` crash (`--no-textconv --no-ext-diff`).
+  - Audited **23/23 public `Sia3136` repos** (full history, no `--depth 1`): **`0` real API keys across all `19` own repos**; **`1` real Google/Gemini key pattern (`AIza****2rJ8`)** confirmed in forked `Aarogya-Sampark/.env.example`.
+  - Added `codeshield/tests/test_v5_5_history_streaming.py` (**14/14 CI suites wired**).

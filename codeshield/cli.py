@@ -64,7 +64,12 @@ def cmd_init(repo_root: Path, with_push_ml: bool = False) -> int:
 def cmd_scan(args: argparse.Namespace) -> int:
     if args.history:
         try:
-            result = scan_git_history_secrets(Path(args.repo).resolve(), max_commits=args.max_commits)
+            result = scan_git_history_secrets(
+                Path(args.repo).resolve(),
+                max_commits=args.max_commits,
+                db_path=Path(args.db),
+                incremental=not args.no_incremental_history,
+            )
         except (FileNotFoundError, RuntimeError) as exc:
             print(f"Error: {exc}", file=sys.stderr)
             return 2
@@ -116,6 +121,30 @@ def cmd_scan(args: argparse.Namespace) -> int:
         except (FileNotFoundError, ValueError, RuntimeError) as exc:
             print(f"Error: {exc}", file=sys.stderr)
             return 2
+
+        if args.with_history and mode == "all":
+            try:
+                hist = scan_git_history_secrets(
+                    Path(args.repo).resolve(),
+                    max_commits=args.max_commits,
+                    db_path=Path(args.db),
+                    incremental=not args.no_incremental_history,
+                )
+                result["findings"].extend(hist["findings"])
+                result["unscanned"].extend(hist["unscanned"])
+                result["history_summary"] = {
+                    "commits_scanned": hist["files_scanned"],
+                    "unique_secrets": hist["unique_secrets"],
+                    "shallow_clone": hist["shallow_clone"],
+                    "incremental_from": hist["incremental_from"],
+                }
+                if hist["decision"] == "BLOCK":
+                    result["decision"] = "BLOCK"
+                elif hist["decision"] == "WARN" and result["decision"] == "PASS":
+                    result["decision"] = "WARN"
+                result["duration_s"] = round(result["duration_s"] + hist["duration_s"], 3)
+            except (FileNotFoundError, RuntimeError) as exc:
+                print(f"[codeshield] warning: --with-history failed: {exc}", file=sys.stderr)
 
     if args.format == "pdf":
         out_path = Path(args.out or "codeshield_report.pdf")
@@ -372,7 +401,9 @@ def main() -> None:
     grp.add_argument("--file", type=str, help="Scan a single file (fast mode for VS Code on-save).")
     grp.add_argument("--history", action="store_true", help="Scan previous Git commits for leaked secrets (redacted).")
     grp.add_argument("--all", action="store_true", help="Full repository scan.")
-    p_scan.add_argument("--max-commits", type=int, default=100, help="Commit limit for --history secret scan.")
+    p_scan.add_argument("--max-commits", type=int, default=0, help="Commit limit for --history (0 = full streaming history).")
+    p_scan.add_argument("--with-history", action="store_true", help="Also run streaming Git-history secret scan during --all.")
+    p_scan.add_argument("--no-incremental-history", action="store_true", help="Ignore SQLite history checkpoint and rescan full history.")
     p_scan.add_argument("--repo", default=".")
     p_scan.add_argument("--use-model", action="store_true", help="Enable offline ONNX MatMulNBits INT8 model.")
     p_scan.add_argument("--smart-ml", action="store_true", help="2-stage funnel: run ML only on risk-gated candidate functions.")

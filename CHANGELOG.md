@@ -4,6 +4,20 @@ All notable releases of **CodeShieldAI** are documented here. GitHub Releases ar
 
 ---
 
+## CodeShield v5.5 (In Development — Unreleased)
+**Date:** 2026-12-29
+
+- **Streaming Full-History Secret Scanner (`codeshield/scanner.py`, `codeshield/store.py`, `codeshield/cli.py`):**
+  - Replaced buffered `-n100` `git log` with line-by-line streaming `git log --all --no-merges --no-textconv --no-ext-diff -p -U0 --diff-filter=AM` (`max_commits=0` = **full history** by default, flat RAM).
+  - Added `--no-textconv --no-ext-diff` (caught during live `BidCraft` audit where a `.docx` lockfile crashed `textconv`; also blocks untrusted diff drivers).
+  - Added incremental SQLite checkpoint (`history_scan_state` table, `last_commit..HEAD` with ancestry check on rebase/force-push), `(rule_id, sha256)` dedup with `occurrences`, `still_in_head` tracking, shallow-clone warning, and `--all --with-history` / `--no-incremental-history`.
+- **Full-History Audit of All 23 Public `Sia3136` Repos (`reports/v5_5_sia3136_history_audit.md`):**
+  - `19/19` own repos: **0 real API keys/credentials leaked** across full history (`BidCraft` `21` dummy test passwords, `CodeShieldAI` `4` demo fixtures).
+  - `1` real `CS-SEC-GOOGLE` key pattern (`AIza****2rJ8`, `still_in_head=True`) confirmed in forked `Aarogya-Sampark/.env.example`.
+- **CI:** added `codeshield/tests/test_v5_5_history_streaming.py` (**14/14 offline suites PASS**).
+
+---
+
 ## CodeShield v5.4 (In Development — Unreleased)
 **Date:** 2026-12-29
 

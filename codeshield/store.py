@@ -69,7 +69,25 @@ class LocalStore:
                 rules_version TEXT NOT NULL,
                 created_at REAL NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS history_scan_state (
+                repo_key TEXT PRIMARY KEY,
+                last_commit TEXT NOT NULL,
+                updated_at REAL NOT NULL
+            );
             """
+        )
+        self._conn.commit()
+
+    def get_history_checkpoint(self, repo_key: str) -> Optional[str]:
+        row = self._conn.execute(
+            "SELECT last_commit FROM history_scan_state WHERE repo_key = ?", (repo_key,)
+        ).fetchone()
+        return str(row[0]) if row else None
+
+    def set_history_checkpoint(self, repo_key: str, commit_sha: str) -> None:
+        self._conn.execute(
+            "INSERT OR REPLACE INTO history_scan_state (repo_key, last_commit, updated_at) VALUES (?, ?, ?)",
+            (repo_key, commit_sha, time.time()),
         )
         self._conn.commit()
 

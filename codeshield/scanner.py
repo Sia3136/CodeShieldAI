@@ -103,25 +103,130 @@ def _git_bytes(args: List[str], cwd: Path) -> bytes:
     return proc.stdout
 
 
-def scan_git_history_secrets(repo_root: Path, max_commits: int = 100) -> Dict[str, Any]:
+def scan_git_history_secrets(
+    repo_root: Path,
+    max_commits: int = 0,
+    db_path: Optional[Path] = None,
+    incremental: bool = True,
+    all_branches: bool = True,
+) -> Dict[str, Any]:
     """
-    Scan added lines across the last `max_commits` Git commits for leaked secrets
-    (catches leaks from previous pushes or bypassed `--no-verify` commits, even if
-    deleted in a later commit!). Values are ALWAYS redacted.
+    Stream-scan Git history for leaked secrets using `git log --no-merges -p -U0 --diff-filter=AM`
+    directly from `stdout` (flat RAM on large repos).
+      - `max_commits=0` scans FULL history (no silent 100-commit cap).
+      - Supports incremental SQLite checkpoint (`last_commit..HEAD`), safely resetting if history was rewritten.
+      - Deduplicates identical secrets by `(rule_id, sha256)` (never stores plaintext secrets).
+      - Flags `still_in_head` and warns loudly on shallow clones.
     """
     t0 = time.perf_counter()
-    raw = _git_stdout(
-        ["log", f"-n{max_commits}", "--format=@@@%h %s", "-p", "--no-color", "--unified=0"],
-        cwd=repo_root,
+    repo_root = repo_root.resolve()
+    unscanned: List[Dict[str, Any]] = []
+
+    # Detect shallow clone so users are never misled by truncated history
+    shallow_proc = subprocess.run(
+        ["git", "rev-parse", "--is-shallow-repository"],
+        cwd=str(repo_root), capture_output=True, text=True, check=False,
     )
-    findings: List[Dict[str, Any]] = []
-    seen = set()
+    is_shallow = shallow_proc.returncode == 0 and shallow_proc.stdout.strip().lower() == "true"
+    if is_shallow:
+        msg = "shallow clone — older commits not fetched (run `git fetch --unshallow` for complete audit)"
+        print(f"[codeshield] warning: {msg}", file=sys.stderr)
+        unscanned.append({"file": ".git", "reason": msg})
+
+    head_proc = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=str(repo_root), capture_output=True, text=True, check=False,
+    )
+    head_sha = head_proc.stdout.strip() if head_proc.returncode == 0 else ""
+
+    store: Optional[LocalStore] = None
+    repo_key = str(repo_root)
+    incremental_from: Optional[str] = None
+    if db_path is not None and incremental and head_sha:
+        store = LocalStore(db_path)
+        prev = store.get_history_checkpoint(repo_key)
+        if prev:
+            if prev == head_sha:
+                store.close()
+                return {
+                    "mode": "history",
+                    "decision": "PASS",
+                    "files_scanned": 0,
+                    "findings": [],
+                    "suppressed_count": 0,
+                    "unscanned": unscanned,
+                    "shallow_clone": is_shallow,
+                    "incremental_from": prev,
+                    "unique_secrets": 0,
+                    "duration_s": round(time.perf_counter() - t0, 3),
+                }
+            anc = subprocess.run(
+                ["git", "merge-base", "--is-ancestor", prev, head_sha],
+                cwd=str(repo_root), capture_output=True, check=False,
+            )
+            if anc.returncode == 0:
+                incremental_from = prev
+
+    cmd = ["git", "log"]
+    if all_branches and not incremental_from:
+        cmd.append("--all")
+    cmd.append("--no-merges")
+    if max_commits and max_commits > 0:
+        cmd.append(f"-n{max_commits}")
+    cmd.extend([
+        "--format=@@@%H\t%h %s",
+        "-p",
+        "--no-color",
+        "--no-textconv",
+        "--no-ext-diff",
+        "--unified=0",
+        "--diff-filter=AM",
+    ])
+    if incremental_from:
+        cmd.append(f"{incremental_from}..{head_sha}")
+
+    proc = subprocess.Popen(
+        cmd,
+        cwd=str(repo_root),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="ignore",
+    )
+
+    findings_by_key: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    head_secret_cache: Dict[str, Set[Tuple[str, str]]] = {}
     cur_commit = ""
+    cur_sha = ""
     cur_file = ""
     commits_seen = 0
-    for line in raw.splitlines():
+
+    def _head_secrets_for(rel_path: str) -> Set[Tuple[str, str]]:
+        if rel_path in head_secret_cache:
+            return head_secret_cache[rel_path]
+        keys: Set[Tuple[str, str]] = set()
+        disk = repo_root / rel_path
+        if disk.exists() and disk.is_file():
+            try:
+                if disk.stat().st_size <= MAX_FILE_BYTES:
+                    txt = disk.read_text(encoding="utf-8", errors="ignore")
+                    for hh in scan_secrets_in_text(txt, rel_path):
+                        keys.add((hh.get("rule_id", ""), hh.get("snippet", "")))
+            except OSError:
+                pass
+        head_secret_cache[rel_path] = keys
+        return keys
+
+    assert proc.stdout is not None
+    for raw_line in proc.stdout:
+        line = raw_line.rstrip("\r\n")
         if line.startswith("@@@"):
-            cur_commit = line[3:].strip()[:80]
+            rest = line[3:]
+            if "\t" in rest:
+                cur_sha, cur_commit = rest.split("\t", 1)
+            else:
+                cur_sha, cur_commit = "", rest
+            cur_commit = cur_commit.strip()[:80]
             commits_seen += 1
             cur_file = ""
             continue
@@ -130,22 +235,53 @@ def scan_git_history_secrets(repo_root: Path, max_commits: int = 100) -> Dict[st
             continue
         if line.startswith("+") and not line.startswith("+++") and cur_file and not should_skip_path(cur_file):
             added = line[1:]
+            # Cheap skip for very short or empty added lines
+            if len(added) < 12:
+                continue
             for h in scan_secrets_in_text(added, cur_file):
-                key = (cur_file, h.get("rule_id", ""), h.get("snippet", ""))
-                if key in seen:
+                # Hash line+rule one-way (NEVER store raw secret value)
+                sec_hash = hashlib.sha256(f"{h.get('rule_id', '')}:{added.strip()}".encode("utf-8", errors="ignore")).hexdigest()[:24]
+                dedup_key = (h.get("rule_id", ""), sec_hash)
+                if dedup_key in findings_by_key:
+                    findings_by_key[dedup_key]["occurrences"] += 1
                     continue
-                seen.add(key)
-                h["message"] = f"Previously committed in `{cur_commit}`: {h['message']} (Rotate credential AND rewrite history!)"
+                in_head = (h.get("rule_id", ""), h.get("snippet", "")) in _head_secrets_for(cur_file)
+                status_note = "STILL IN HEAD" if in_head else "deleted later, still in Git history"
+                h["commit"] = cur_sha[:12] if cur_sha else cur_commit.split(" ", 1)[0]
+                h["occurrences"] = 1
+                h["still_in_head"] = in_head
+                h["message"] = (
+                    f"Committed in `{cur_commit}` ({status_note}): {h['message']} "
+                    f"(Rotate credential AND rewrite history!)"
+                )
                 h["source"] = "git-history-secret"
                 h["fingerprint"] = finding_fingerprint(h)
-                findings.append(h)
+                findings_by_key[dedup_key] = h
+
+    stderr_out = proc.stderr.read() if proc.stderr is not None else ""
+    rc = proc.wait()
+    if rc != 0:
+        if store is not None:
+            store.close()
+        raise RuntimeError(f"git log failed (exit {rc}): {stderr_out.strip()}")
+
+    if store is not None:
+        # Only advance checkpoint on full (unbounded) non-shallow scans
+        if head_sha and (not max_commits or max_commits <= 0) and not is_shallow:
+            store.set_history_checkpoint(repo_key, head_sha)
+        store.close()
+
+    findings = list(findings_by_key.values())
     return {
         "mode": "history",
         "decision": decide_action(findings),
         "files_scanned": commits_seen,
         "findings": findings,
         "suppressed_count": 0,
-        "unscanned": [],
+        "unscanned": unscanned,
+        "shallow_clone": is_shallow,
+        "incremental_from": incremental_from,
+        "unique_secrets": len(findings),
         "duration_s": round(time.perf_counter() - t0, 3),
     }
 
