@@ -68,7 +68,9 @@ This directory contains the complete reproducible ML pipeline behind CodeShield'
 | `benchmark_v2_5_cpu.py` | Compares FP32 vs `QInt8` vs `QUInt8` vs `MatMulNBits` INT8 WO (RAM, speed, Spearman `r`, cache speedup). |
 | `scan_cache.py` | Content-addressed SQLite inference cache (`0.036 ms/fn`, mirrored to `codeshield/_bundled/`). |
 | `prepare_multilang.py` | Early `v2.8` multi-language data prep utility. |
-| `eval_v2_8.py` | Evaluates rules + taint on the manually curated AI-generated snippet benchmark (`data_eval/ai_generated_benchmark.json`). |
+| `eval_v2_8.py` | Evaluates rules + taint on the manually curated AI-generated snippet benchmark (`ml/benchmarks/ai_generated_benchmark.json`). |
+| `compare_baselines_live.py` | **Live CPU baseline diff:** runs `CodeBERT` & `GraphCodeBERT` vs `Qwen2.5-Coder-1.5B` INT8 ONNX & Hybrid on paired CVE functions (`primevul_test_paired.jsonl`) and `ml/benchmarks/ai_generated_benchmark.json` (`reports/v6_0_codebert_vs_qwen_live.{md,json}`). |
+| `compute_bootstrap_ci.py` | `10,000`-resample 95% bootstrap confidence intervals & two-proportion z-test (`reports/v6_0_bootstrap_ci.{md,json}`). |
 | `build_v3_2_datasets.py` | Builds leak-free Java (`MegaVul`), Python (`PyCode-Vul`), and JS (`Kaggle + sijjeel`) splits (`v3.2`). |
 | `eval_v3_2_ood.py` | **OOD gate:** scores strictly unseen Zenodo `(vul_code, patch)` pairs (`500` each) — caught Python/JS failure before shipping! |
 | `build_fp_triage_dataset.py` | Runs CodeShield's own rules on `PrimeVul` + `MegaVul` to create leak-free `(alert, context) → TP/FP` data for `v4.4`. |

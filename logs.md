@@ -599,3 +599,11 @@ Running log of what was built, measured, and discovered in each version.
 - **`v6.0.0` Major Release Published (2026-12-29):**
   - Synced `pyproject.toml`, `codeshield/__init__.py` (`RULES_VERSION = "rules-v6.0"`), `backend/app.py`, `README.md`, `CHANGELOG.md`, `docs/README.md`, and `testresults.md` to **`6.0.0`**.
   - Verified **14/14 offline CI suites PASS**, built & tested standalone `codeshield-6.0.0-py3-none-any.whl` + `SHA256SUMS`, tagged `v6.0.0`, and published GitHub Release `v6.0.0`.
+- **Full Repo Polish, Sub-Repo READMEs, Live Distributions & Live Baseline Diff (2026-12-30):**
+  - **Live releases completed:** Fly.io redeployed to `v6.0.0`, MkDocs Material GitHub Pages live (`https://sia3136.github.io/CodeShieldAI/`), **PyPI `codeshield-scanner==6.0.0` LIVE**, **Open VSX `Sia3136.codeshield-offline==6.0.0` LIVE** (+ `.vsix` attached to `v6.0.0` release).
+  - **GitHub Community Health 100%:** added `CODE_OF_CONDUCT.md`, `CONTRIBUTING.md`, `SECURITY.md`, `ACCESSIBILITY.md`, `.github/ISSUE_TEMPLATE/{bug_report,feature_request}.md`, `.github/PULL_REQUEST_TEMPLATE.md`.
+  - **Repo reorg & sub-repo READMEs:** moved `data_eval/ai_generated_benchmark.json` → `ml/benchmarks/` (updated `ml/eval_v2_8.py`); added READMEs for `codeshield/`, `vscode-extension/`, `notebooks/`, `reports/`, `scripts/`; rewrote root `README.md` with full sub-repo index & live baseline tables.
+  - **Live `CodeBERT` & `GraphCodeBERT` vs. `Qwen2.5-Coder-1.5B` INT8 ONNX (`reports/v6_0_codebert_vs_qwen_live.md`):**
+    - `150` real paired CVE vuln/patch functions: `CodeBERT` **`96.67%` patched FPR / `60.67%` exact ties (`91/150`)**; `GraphCodeBERT` **`96.00%` patched FPR / `61.33%` exact ties (`92/150`)** due to `256`-token truncation.
+    - `10`-pair live CPU slice: `Qwen` INT8 `0.00%` ties / `0.00%` patched FPR (`0/10` recall at `t=0.745`, reinforcing hybrid design).
+    - `12`-snippet AI-generated benchmark: `CodeBERT`/`GraphCodeBERT` `F1=0.40, FPR=33.33%` vs **`CodeShield Rules+AST` `F1=1.00, FPR=0.00%` (`0.0053s`)**.

@@ -130,7 +130,20 @@ Computed directly from locked test-split confusion matrices via [`ml/compute_boo
 
 ---
 
-## 9. Live Cloud Production Audit ([`reports/v5_2_production_audit.md`](reports/v5_2_production_audit.md))
+## 9. Live Baseline Comparison — `CodeBERT` & `GraphCodeBERT` vs. `Qwen2.5-Coder-1.5B` & Hybrid ([`reports/v6_0_codebert_vs_qwen_live.md`](reports/v6_0_codebert_vs_qwen_live.md))
+
+- **Live Full Paired CVE Test (`150` real CVE vuln/patch pairs = `300` fns, `primevul_test_paired.jsonl`):**
+  - `CodeBERT` (`256` tok): **`96.67%` patched FPR**, **`60.67%` exact ties (`91/150` pairs!)**, pairwise acc `22.67%` (`295.1 ms/fn`).
+  - `GraphCodeBERT` (`256` tok): **`96.00%` patched FPR**, **`61.33%` exact ties (`92/150` pairs!)**, pairwise acc `19.33%` (`272.8 ms/fn`).
+- **Head-to-Head 10-Pair Live CPU Slice:** `CodeBERT` `80.0%` patched FPR / `50.0%` ties · `GraphCodeBERT` `90.0%` patched FPR / `50.0%` ties / `10.0%` pair acc · **`Qwen2.5-Coder-1.5B` INT8 (`2048` win)** **`0.0%` exact ties / `0.0%` patched FPR** *(honestly notes `0/10` recall on this tiny slice at `t=0.745`, reinforcing hybrid rules + ML)*.
+- **Live Curated AI-Generated Multi-Lang Benchmark (`ml/benchmarks/ai_generated_benchmark.json`, `12` snippets):**
+  - `CodeBERT`: `F1=0.4000`, `FPR=33.33%`, `ROC-AUC=0.3889` (`1.26s`).
+  - `GraphCodeBERT`: `F1=0.4000`, `FPR=33.33%`, `ROC-AUC=0.4444` (`1.08s`).
+  - **`CodeShield Rules+AST`:** **`F1=1.0000`, `FPR=0.00%`, `ROC-AUC=1.0000` (`0.0053s` — `204×` faster)**.
+
+---
+
+## 10. Live Cloud Production Audit ([`reports/v5_2_production_audit.md`](reports/v5_2_production_audit.md))
 
 - **Vercel (`https://code-shield-ai-brown.vercel.app`):** live bundle `/assets/index-CPleYTrE.js` verified `fly.dev: True, hf.space: False`.
 - **Fly.io (`https://codeshield-api-siya.fly.dev`, `116 MB` slim non-root):** `/health`, `/metrics`, `/models/benchmarks`, `/scan`, `/scan/compare`, async `cJSON` scan (`2s`, `49` files, `25` hits) all `HTTP 200`; `5/5` SSRF `HTTP 400`; `>512 KB` `HTTP 413`; missing job `HTTP 404`; strict CORS `6/6`.

@@ -50,6 +50,7 @@ nav:
       - Verified Limitations: limitations.md
       - Changelog: changelog.md
   - Detailed Reports:
+      - CodeBERT vs Qwen Live Diff (v6.0): reports/v6_0_codebert_vs_qwen_live.md
       - Large-Repo Benchmark (v6.0): reports/v6_0_large_repo_benchmark.md
       - Bootstrap 95% CIs (v6.0): reports/v6_0_bootstrap_ci.md
       - CodeShield vs Bandit (v6.0): reports/v6_0_bandit_comparison.md

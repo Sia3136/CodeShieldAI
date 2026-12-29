@@ -7,6 +7,7 @@ thresholds (default warn=0.7450, strict=0.8200).
 """
 
 import json
+import os
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -75,6 +76,7 @@ class OfflineOnnxModel:
             self._tokenizer = AutoTokenizer.from_pretrained(str(self.tok_dir), local_files_only=True, use_fast=True)
             opts = ort.SessionOptions()
             opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+            opts.intra_op_num_threads = min(8, os.cpu_count() or 4)
             self._sess = ort.InferenceSession(str(self.model_path), sess_options=opts, providers=["CPUExecutionProvider"])
             self.available = True
             return True

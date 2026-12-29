@@ -112,7 +112,7 @@ def eval_multifile_taint():
 
 
 def main():
-    ai_summary, ai_details = eval_ai_benchmark(REPO_ROOT / "data_eval" / "ai_generated_benchmark.json")
+    ai_summary, ai_details = eval_ai_benchmark(REPO_ROOT / "ml" / "benchmarks" / "ai_generated_benchmark.json")
     taint_results = eval_multifile_taint()
 
     report = {
