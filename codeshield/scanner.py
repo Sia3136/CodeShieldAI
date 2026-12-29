@@ -50,7 +50,7 @@ _ML_RISK_KEYWORDS_JAVA = (
     "documentbuilder", "xmlinputfactory", "request", "getparameter", "file(", "paths.get",
     "cipher", "messagedigest", "sql", "class.forname",
 )
-_TEST_DIRS = {"test", "tests", "__tests__", "spec"}
+_TEST_DIRS = {"test", "tests", "__tests__", "spec", "benches"}
 _EXAMPLE_DIRS = {"example", "examples", "demo", "demos", "sample", "samples"}
 
 
@@ -61,6 +61,18 @@ def _has_dir_segment(rel_path: str, names: set) -> bool:
         return True
     # Also treat Maven standard integration-test tree `src/it/` as test code
     if names is _TEST_DIRS and "src/it/" in f"/{norm}":
+        return True
+    return False
+
+
+def _is_test_file(rel_path: str) -> bool:
+    """Match test directories plus colocated test files (`*_test.go`, `test_*.py`, `*_test.py`, `*_test.rs`)."""
+    if _has_dir_segment(rel_path, _TEST_DIRS):
+        return True
+    name = Path(rel_path).name.lower()
+    if name.endswith(("_test.go", "_test.py", "_test.rs")):
+        return True
+    if name.startswith("test_") and name.endswith(".py"):
         return True
     return False
 
@@ -393,7 +405,7 @@ def run_scan(
     total_items = len(raw_items)
 
     for idx, (rel_path, blob, disk_path) in enumerate(raw_items, 1):
-        if skip_tests and _has_dir_segment(rel_path, _TEST_DIRS):
+        if skip_tests and _is_test_file(rel_path):
             continue
         if skip_examples and _has_dir_segment(rel_path, _EXAMPLE_DIRS):
             continue

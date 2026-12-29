@@ -56,35 +56,34 @@ def _cmp_versions(a: Tuple[int, ...], b: Tuple[int, ...]) -> int:
     return (pa > pb) - (pa < pb)
 
 
-def version_matches_advisory(declared_version: str, adv: Dict[str, Any]) -> bool:
+def match_advisory_status(declared_version: str, adv: Dict[str, Any]) -> str:
     """
-    Return True if `declared_version` is affected by `adv`.
-    - If `declared_version` is empty/unparseable or the advisory has no `ranges`/`versions`
-      metadata (legacy entries), return True (conservative match by name).
-    - Otherwise evaluate OSV `versions[]` and `ranges[].events` (`introduced` / `fixed` / `last_affected`).
+    Evaluate whether `declared_version` is affected by `adv`.
+    Returns:
+      - `"none"`: provably not affected.
+      - `"exact"`: matched by `versions[]`, bounded `introduced..fixed/last_affected`, or unversioned entry.
+      - `"open_ended"`: matched ONLY via an `introduced` range with no `fixed` or `last_affected` release.
     """
     if not declared_version:
-        return True
-    # Only enforce strict upper/lower bounds when the declaration pins a concrete version
-    # (skip ambiguous wildcards like `>=1.0`, `^`, `*` unless exact/single bound)
+        return "exact"
     raw = declared_version.strip()
     if any(ch in raw for ch in ("*", "x", "X", "||", ",")):
-        # If there's a comma like `>=1.0,<2.0`, don't falsely silence an advisory without full solver
-        return True
+        return "exact"
     dv = _version_tuple(raw)
     if dv is None:
-        return True
+        return "exact"
 
     adv_versions = adv.get("versions") or []
     adv_ranges = adv.get("ranges") or []
     if not adv_versions and not adv_ranges:
-        return True
+        return "exact"
 
     if adv_versions:
         cleaned_declared = _clean_version(raw)
         if any(_clean_version(str(v)) == cleaned_declared for v in adv_versions):
-            return True
+            return "exact"
 
+    open_ended_hit = False
     for rng in adv_ranges:
         events = rng.get("events") or []
         if not events:
@@ -97,17 +96,22 @@ def version_matches_advisory(declared_version: str, adv: Dict[str, Any]) -> bool
             elif "fixed" in ev and introduced is not None:
                 fixed = _version_tuple(str(ev["fixed"]))
                 if fixed is not None and _cmp_versions(dv, introduced) >= 0 and _cmp_versions(dv, fixed) < 0:
-                    return True
+                    return "exact"
                 introduced = None
             elif "last_affected" in ev and introduced is not None:
                 last = _version_tuple(str(ev["last_affected"]))
                 if last is not None and _cmp_versions(dv, introduced) >= 0 and _cmp_versions(dv, last) <= 0:
-                    return True
+                    return "exact"
                 introduced = None
         if introduced is not None and _cmp_versions(dv, introduced) >= 0:
-            return True
+            open_ended_hit = True
 
-    return False
+    return "open_ended" if open_ended_hit else "none"
+
+
+def version_matches_advisory(declared_version: str, adv: Dict[str, Any]) -> bool:
+    """Return True if `declared_version` is affected by `adv` (exact or open-ended)."""
+    return match_advisory_status(declared_version, adv) != "none"
 
 
 def parse_requirements(code: str) -> List[Dict[str, Any]]:
@@ -536,20 +540,30 @@ def scan_dependencies(
 
         matched = 0
         for adv in osv_hits:
-            if not version_matches_advisory(d["version"], adv):
+            summary = str(adv.get("summary", "Vulnerability listed in offline OSV database."))
+            if summary.lower().startswith(("duplicate advisory:", "withdrawn")):
+                continue
+            status = match_advisory_status(d["version"], adv)
+            if status == "none":
                 continue
             matched += 1
             if matched > 3:
                 break
+            sev = str(adv.get("severity", "HIGH")).upper()
+            title = f"Offline OSV advisory for {name} ({adv.get('id', 'OSV')})"
+            if status == "open_ended":
+                sev = "LOW"
+                title += " [open-ended]"
+                summary += " (Open-ended OSV range: no fixed release listed yet — verify upstream status.)"
             findings.append({
                 "rule_id": adv.get("id", "CS-DEP-OSV"),
                 "cwe_id": "CWE-1104",
-                "title": f"Offline OSV advisory for {name} ({adv.get('id', 'OSV')})",
-                "severity": str(adv.get("severity", "HIGH")).upper(),
+                "title": title,
+                "severity": sev,
                 "file": file_path,
                 "line": d["line"],
                 "snippet": d["raw"][:120],
-                "message": adv.get("summary", "Vulnerability listed in offline OSV database."),
+                "message": summary,
                 "fix": adv.get("fix", f"Upgrade `{name}` to a patched version."),
                 "source": "offline-osv",
                 "action": "WARN",

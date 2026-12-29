@@ -574,3 +574,9 @@ Running log of what was built, measured, and discovered in each version.
   - `codeshield/scanner.py` & `codeshield/cli.py`: lazy disk enumeration, smart `>5 MB` peek/stream (no more silent drops), default `--timeout 0.0` (unlimited locally; Fly.io stays `120s`), `--workers N` (auto `1` after benchmark showed `1w 9.92s` beat `4w 12.35s` on GIL-bound regexes), `--no-cache`, `--progress`, `cache_hits`, `streamed_large_files`.
   - Cold vs warm benchmark (`CodeShieldAI`, `267` files, `80` findings): **`10.766s → 2.729s` (`3.94×` speedup, `267/267` cache hits)**.
   - Added `codeshield/tests/test_v5_3_streaming_cache_parallel.py` (**12/12 CI suites wired**).
+- **`v5.4` Precision & Noise-Reduction Fixes (2026-12-29):**
+  - `--skip-tests` skips colocated `*_test.go`, `test_*.py`, `*_test.py`, `*_test.rs`, and `benches/`.
+  - `codeshield/deps.py`: skips `Duplicate Advisory:` / `WITHDRAWN` (`295/12,515` in `offline_osv.json`), downgrades open-ended `introduced`-only (`239/12,515`) to `LOW` `[open-ended]`.
+  - `backend/hybrid_detection.py` (+ `_bundled/`): downgrades bounded numeric `sprintf` into fixed `char[>=16]` (`cJSON` `19→15` BLOCK, `zlib` `24→22`), clarifies `CWE-502` `pickle` guidance (`safetensors`/`ONNX`), bumped `RULES_VERSION = "rules-v5.4"`.
+  - 8-repo live re-test: **`cobra` `BLOCK 4 → PASS 0`**, **`logrus` `BLOCK 8 → WARN 4 (0 BLOCK)`**, **`gin` `BLOCK 17 → BLOCK 3`**, **`axios` `14 → 11`**, `NodeGoat` `55 → 53` (`9 BLOCK` kept), `pygoat` `45` (`10 BLOCK` kept).
+  - Added `codeshield/tests/test_v5_4_precision_fixes.py` (**13/13 CI suites wired**).

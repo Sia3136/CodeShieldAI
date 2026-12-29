@@ -4,6 +4,23 @@ All notable releases of **CodeShieldAI** are documented here. GitHub Releases ar
 
 ---
 
+## CodeShield v5.4 (In Development — Unreleased)
+**Date:** 2026-12-29
+
+- **Colocated Test Skipping (`codeshield/scanner.py`):**
+  - `--skip-tests` now skips colocated `*_test.go`, `test_*.py`, `*_test.py`, `*_test.rs`, and Rust `benches/` directories.
+  - Verified live: **`cobra` `BLOCK 4 → PASS 0`**, **`logrus` `BLOCK 8 → WARN 4 (0 BLOCK)`**, **`gin` `BLOCK 17 → BLOCK 3 (-82.4%)`**.
+- **Offline OSV Cleanup (`codeshield/deps.py`):**
+  - Skips `Duplicate Advisory:` / `WITHDRAWN` entries (`295` in `offline_osv.json`) and downgrades open-ended `introduced`-only ranges (`239` entries with no `fixed`/`last_affected` release) to `LOW` `[open-ended]`.
+  - Verified live: **`axios` `14 → 11`**, **`NodeGoat` `55 → 53` (`9 BLOCK` kept)**, **`pygoat` `45` (`10 BLOCK` kept, `6 LOW`)**.
+- **C89 Bounded Numeric `sprintf` & `CWE-502` Guidance (`backend/hybrid_detection.py` + `_bundled/`, `codeshield/fixes.py`):**
+  - Downgrades `sprintf(buf, "<fixed-width numeric fmt>", ...)` into fixed `char[>=16]` arrays from `CRITICAL` to `MEDIUM` while keeping unbounded `%s`/`%[`/`%n` and dynamic formats `CRITICAL` (`cJSON` `BLOCK`s `19 → 15`, `zlib-1.2.11` `24 → 22`).
+  - Clarified `CWE-502` `pickle`/`joblib`/`marshal` remediation text to distinguish untrusted input (RCE) vs trusted ML checkpoints (`safetensors`, `ONNX`, SHA-256/HMAC verification).
+  - Bumped `RULES_VERSION = "rules-v5.4"` so SQLite `file_scan_cache` automatically invalidates pre-`v5.4` cached results.
+- **CI:** added `codeshield/tests/test_v5_4_precision_fixes.py` (**13/13 offline suites PASS**).
+
+---
+
 ## CodeShield v5.3 (In Development — Unreleased)
 **Date:** 2026-12-29
 

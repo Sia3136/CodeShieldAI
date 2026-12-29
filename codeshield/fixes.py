@@ -24,7 +24,7 @@ CWE_FIX_TEMPLATES = {
     "CWE-415": "Set pointers to `NULL` immediately after `free(ptr)` so a second free becomes a safe no-op.",
     "CWE-416": "Set pointers to `NULL` after `free(ptr)` and never read, write, or dereference them after freeing.",
     "CWE-476": "Check pointers for `NULL` after allocation/lookup before dereferencing: `if (ptr == NULL) return;`.",
-    "CWE-502": "Avoid pickle/marshal/BinaryFormatter on untrusted data; use JSON or safe loaders (yaml.safe_load).",
+    "CWE-502": "Never use pickle/marshal/BinaryFormatter on untrusted input (use JSON or MessagePack). For trusted ML checkpoints, prefer safetensors/ONNX or verify SHA-256/HMAC before loading.",
     "CWE-506": "Remove compromised packages immediately and pin clean verified versions.",
     "CWE-611": "Disable external entity resolution in XML parsers (defusedxml / resolve_entities=False).",
     "CWE-639": "Verify the authenticated user owns the requested object ID before returning or mutating it (prevent IDOR).",

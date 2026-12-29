@@ -58,3 +58,6 @@ jobs:
 
       - name: Run v5.3 streaming >5MB, SQLite file cache & parallel scan suite
         run: python codeshield/tests/test_v5_3_streaming_cache_parallel.py
+
+      - name: Run v5.4 colocated tests, OSV open-ended, C89 sprintf & pickle guidance suite
+        run: python codeshield/tests/test_v5_4_precision_fixes.py

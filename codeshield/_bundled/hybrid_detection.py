@@ -547,10 +547,12 @@ def _scan_cpp(code: str) -> List[Dict[str, Any]]:
     div_expr = re.compile(r'(?<![/\*])/(?![/\*=])\s*([A-Za-z_]\w*(?:\s*(?:->|\.)\s*[A-Za-z_]\w*)?)')
     func_def = re.compile(r'^\s*(?:static\s+|inline\s+|extern\s+)*(?:unsigned\s+|const\s+|struct\s+)*[A-Za-z_]\w*\s*\*?\s*([A-Za-z_]\w*)\s*\([^;]*\)\s*\{?\s*$')
 
-    # Pre-scan constant literal format strings and numeric #define macros
+    # Pre-scan constant literal format strings, numeric #define macros, and fixed char[] buffers
     const_fmt_vars = set()
     const_num_macros = set()
+    fixed_char_bufs: Dict[str, int] = {}
     num_macro_re = re.compile(r'^\s*#define\s+([A-Z][A-Z0-9_]*)\s+\(?[\d\s\+\-\*xXa-fA-FuUlL]+\)?\s*(?://.*|/\*.*\*/)?$')
+    char_buf_re = re.compile(r'\b(?:unsigned\s+|signed\s+)?char\s+(\w+)\s*\[\s*(\d+)\s*\]')
     for line in lines:
         m_fmt = const_fmt_decl.search(line)
         if m_fmt:
@@ -558,6 +560,8 @@ def _scan_cpp(code: str) -> List[Dict[str, Any]]:
         m_num = num_macro_re.match(line)
         if m_num:
             const_num_macros.add(m_num.group(1))
+        for m_buf in char_buf_re.finditer(line):
+            fixed_char_bufs[m_buf.group(1)] = max(fixed_char_bufs.get(m_buf.group(1), 0), int(m_buf.group(2)))
 
     # Lightweight per-function state for free/double-free/UAF, recursion, and allocation arithmetic.
     in_comment_block = False
@@ -623,12 +627,36 @@ def _scan_cpp(code: str) -> List[Dict[str, Any]]:
                 func in {"strcpy", "wcscpy"}
                 and bool(re.search(rf'\b{func}\s*\([^,]+,\s*"(?:\\.|[^"\\])*"\s*\)', code_line))
             )
+            # Downgrade sprintf(local_buf, "<bounded numeric fmt>", ...) when buffer is a fixed char[>=16]
+            # and format has NO unbounded `%s`/`%[`/`%n` or dynamic `*` width (cJSON C89 number printing).
+            is_bounded_numeric_sprintf = False
+            if func == "sprintf":
+                m_sp = re.search(
+                    r'\bsprintf\s*\(\s*(?:\(\s*(?:unsigned\s+)?char\s*\*\s*\)\s*)?(\w+)\s*,\s*"((?:\\.|[^"\\])*)"',
+                    code_line,
+                )
+                if m_sp:
+                    dst_name, fmt_lit = m_sp.group(1), m_sp.group(2)
+                    buf_sz = fixed_char_bufs.get(dst_name, 0)
+                    specs = re.findall(r'%(?:%|([+\- #0]*\d*(?:\.\d+)?(?:hh|h|ll|l|z|t|j)?[diuoxXeEfFgGaAcp]))', fmt_lit)
+                    all_pct = re.findall(r'%(.)', fmt_lit)
+                    # Safe only when every `%` sequence is an explicit fixed-width non-string specifier
+                    no_bad_spec = not re.search(r'%[^%]*[s\[n*]', fmt_lit)
+                    if buf_sz >= 16 and no_bad_spec and (not all_pct or len(specs) >= len(all_pct)):
+                        is_bounded_numeric_sprintf = True
+            downgraded = is_literal_copy or is_bounded_numeric_sprintf
+            detail = (
+                " (string-literal source — verify destination buffer capacity)."
+                if is_literal_copy
+                else " (bounded numeric format into local array — verify buffer capacity or switch to `snprintf`)."
+                if is_bounded_numeric_sprintf
+                else " and can cause stack/heap buffer overflows."
+            )
             findings.append(_finding(
                 "CWE-120", f"Unsafe Buffer Function: {func}()",
-                "MEDIUM" if is_literal_copy else "CRITICAL",
+                "MEDIUM" if downgraded else "CRITICAL",
                 i, stripped,
-                f"`{func}()` does not check buffer boundaries"
-                + (" (string-literal source — verify destination buffer capacity)." if is_literal_copy else " and can cause stack/heap buffer overflows."),
+                f"`{func}()` does not check buffer boundaries" + detail,
                 f"Replace `{func}` with its safe counterpart: "
                 f"`{'strncpy' if 'cpy' in func else 'strncat' if 'cat' in func else 'fgets' if func == 'gets' else 'snprintf'}`. "
                 "Always pass the destination buffer size."
@@ -1458,9 +1486,10 @@ def _scan_generic(code: str, fname: str) -> List[Dict[str, Any]]:
         if re.search(r'(pickle\.loads?|pickle\.load|joblib\.load|marshal\.loads?)', stripped):
             findings.append(_finding(
                 "CWE-502", "Insecure Deserialization (pickle/marshal)", "CRITICAL", i, stripped,
-                "Deserializing untrusted data with pickle or marshal enables arbitrary code execution.",
-                "Use JSON or another safe format for untrusted data. If pickle is required, "
-                "use HMAC signing to verify data integrity before deserializing."
+                "Deserializing untrusted data with pickle/joblib/marshal executes arbitrary Python code (RCE). "
+                "Note: even local ML checkpoints trigger this warning because a tampered .pkl/.joblib file runs code on load.",
+                "For untrusted/user/network data, switch to JSON or MessagePack. For trusted local ML checkpoints, "
+                "prefer `safetensors`, `ONNX`, or verify a cryptographic signature/SHA-256 hash before loading."
             ))
 
         # --- Shell injection ---
