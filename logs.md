@@ -562,3 +562,9 @@ Running log of what was built, measured, and discovered in each version.
   - Replaced last 3 hardcoded `hf.space` URLs in `frontend/public/{callback,github-callback,google-callback}.html` with `https://codeshield-api-siya.fly.dev` and rebuilt clean `frontend/dist/` (**`0` `hf.space` matches**).
   - All SSRF (`5/5` `400`), `413` oversized, `404` missing job, `/health`, `/metrics`, `/scan`, `/scan/compare`, and `Fly → Modal` `java`/`c_cpp`/`fp_triage` checks **PASS**.
   - Old HF Space deleted; user chose to skip Fly DB/OAuth secrets and PyPI publishing (anonymous scanning + ML live without them).
+- **53-Repo Benchmark Matrix + All 12 CLI Modes + Full README Suite (`reports/v5_2_full_benchmark_matrix.md`, 2026-12-29):**
+  - Confirmed live Vercel bundle (`/assets/index-CPleYTrE.js`): **`fly.dev: True, hf.space: False`**.
+  - Verified **12/12 CLI modes** (`init`, `--staged`, `--range`, `--file`, `--history` deleted key, `--format json/sarif/pdf`, `history`, `download-models`, `update-db --from-release --dry-run`, live `--triage` `5.31s`).
+  - Benchmarked **30 repos across 6 languages** (`5/5` each: Python, JS/TS w/ `vulnerable-node` replacing transient `juice-shop` clone err, Java, Go, Rust, C/C++): **`12/12` vuln repos `BLOCK`**, `0` false `BLOCK`s on `express` (`50 → 0`), `flask`, `requests`, `spring-petclinic`, `gson`, `mini-redis`, `ripgrep`, `serde-json`, `anyhow`, `leveldb`; caught Go `*_test.go` `--skip-tests` gap.
+  - Scanned **all 23 public `Sia3136` repos** (`3m 44s`): `15 PASS`, `3 WARN`, `5 BLOCK` (real `CWE-502` `pickle` calls + `secret-scan` hits in forked `AsliKaun-` & `Aarogya-Sampark`).
+  - Rewrote all 4 READMEs with exact verified numbers & every file explained: `README.md`, `backend/README.md`, `frontend/README.md`, and `ml/README.md`.

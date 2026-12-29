@@ -84,6 +84,7 @@ _(`*` = `--skip-tests` / `--skip-examples` used. `logicalhacking/DVJA` returned 
 - **IDOR / Broken Access Control (`CWE-639`, `CWE-862`):** Route-level `CWE-862` hints shipped in `v4.4`, but full multi-file ownership/authz dataflow is not yet modeled.
 - **CSRF (`CWE-352`)** & **Race Conditions / TOCTOU (`CWE-362`, `CWE-367`)**.
 - **Deep Kubernetes/S3 IaC** (public S3 policies, privileged K8s pods) beyond current Compose/IAM/Dockerfile rules.
+- **Go colocated `*_test.go` files (`v5.2` 30-repo sweep):** `--skip-tests` skips `test/`/`tests/`/`__tests__/` directories, not Go's colocated `*_test.go` files (`gin`, `logrus`, `cobra`).
 - **Offline OSV open-ended ranges:** Some advisories in `data/offline_osv.json` (e.g., 5 `npm/axios` GHSAs matching `1.23.0`) carry `introduced` ranges with no `fixed` version, so conservative matching flags them even when `npm audit` reports `0`.
 
 ---

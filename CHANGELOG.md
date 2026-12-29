@@ -19,6 +19,9 @@ All notable releases of **CodeShieldAI** are documented here. GitHub Releases ar
 - **Live Cloud Deployment & Production Audit (`reports/v5_2_production_audit.md`):**
   - Deployed **`https://codeshield-api-siya.fly.dev`** (`116 MB` slim non-root container) + Modal serverless ONNX worker (`c_cpp`, `java`, `fp_triage` — all 3 verified `HTTP 200`).
   - Added `.github/workflows/docker-ghcr.yml` (GHCR `cli` + `backend` images live), fixed `KeyError: 'temperature'` on flagged Modal responses, switched Git clone hardening to `GIT_CONFIG_COUNT=4` (for GitPython 3.2+), tightened CORS regex to drop deleted `*.hf.space` and stranger `*.vercel.app` origins (`6/6` verified), and removed last 3 hardcoded `hf.space` URLs in `frontend/public/*.html` + rebuilt `frontend/dist/`.
+- **53-Repo Benchmark Matrix & Full Documentation Overhaul (`reports/v5_2_full_benchmark_matrix.md`):**
+  - Verified **`12/12` vuln repos `BLOCK`**, **`12/12` CLI execution modes PASS**, live Vercel bundle clean (`fly.dev: True, hf.space: False`), and scanned all `23/23` public `Sia3136` repos.
+  - Rewrote `README.md`, `backend/README.md`, `frontend/README.md`, and `ml/README.md` with exact numbers, file-by-file guides, manual testing, and publishing options.
 
 ---
 

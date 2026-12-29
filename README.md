@@ -1,111 +1,179 @@
-# CodeShieldAI — Local-First Offline Security Scanner (`v5.2`)
+# CodeShieldAI — Local-First Offline Security Scanner & Hybrid ML Platform (`v5.2`)
 
-**CodeShield** is a **100% offline-capable CLI, Git-hook, VS Code, and CI/CD security scanner** (with a self-hosted React + FastAPI web dashboard) that detects **secrets (including past Git history), vulnerable dependencies & transitive lockfiles across 5 ecosystems, unsafe ZIP/TAR archives & binaries, multi-language rules (Python, JS/TS, Java, Go, Rust, C/C++, PHP, C#, Ruby, IaC/K8s/Terraform/Docker), cross-file Python/JS/Go taint flows (including `--file` intra-file taint), Tree-sitter AST parsing (C/C++/Java/Go/Rust), and calibrated `Qwen2.5-Coder-1.5B` INT8 ONNX risk models for C/C++ and Java**.
+[![Offline CI](https://github.com/Sia3136/CodeShieldAI/actions/workflows/codeshield-tests.yml/badge.svg)](https://github.com/Sia3136/CodeShieldAI/actions/workflows/codeshield-tests.yml)
+[![Release](https://img.shields.io/github/v/release/Sia3136/CodeShieldAI)](https://github.com/Sia3136/CodeShieldAI/releases/tag/v4.5.0)
+[![Docker GHCR](https://img.shields.io/badge/ghcr.io-codeshield-blue?logo=docker)](https://github.com/Sia3136/CodeShieldAI/pkgs/container/codeshield)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-- **Published GitHub Releases:** `v1.0.0` → `v2.8.0` → `v3.4.0` → **`v4.5.0`** *(releases published per completed major version)*
-- **Docs:** [**GETTING_STARTED.md**](docs/GETTING_STARTED.md) *(no website required!)* · [docs/README.md](docs/README.md) · [logs.md](logs.md) · [plan.md](plan.md) · [CHANGELOG.md](CHANGELOG.md) · [docs/LIMITATIONS.md](docs/LIMITATIONS.md) · [docs/self-hosting.md](docs/self-hosting.md) · [`reports/`](reports/)
+**CodeShieldAI** is a **100% offline-capable security scanner** (CLI, Git hooks, VS Code extension, Docker, and GitHub Action) paired with a **live cloud web platform** (`Vercel → Fly.io → Modal`). It catches **secrets (including deleted past Git commits), vulnerable transitive lockfiles across 5 ecosystems, unsafe ZIP/TAR archives, multi-language code & IaC bugs, cross-file Python/JS/Go taint flows, and calibrated `Qwen2.5-Coder` INT8 ONNX risk signals for C/C++ and Java.**
 
----
-
-## Modes of Accessing CodeShield
-
-| Mode | Command / Entry | What It Runs | Speed |
-|---|---|---|---|
-| **Pre-commit hook (default)** | `codeshield init` | Fast secrets + critical rules on **staged Git blobs** (`git show :path`) | `<1s` |
-| **VS Code on-save** | [vscode-extension/](vscode-extension/README.md) (`--file`) | Inline squigglies + fix hover (rules, secrets, inline ignores) | `~30ms` |
-| **Pre-push hook (opt-in ML)** | `codeshield init --with-push-ml` | Changed range + 2-stage `--smart-ml` cached ONNX | Fast (cached) |
-| **Git history secret audit** | `codeshield scan --history` | Redacted secret scan over past commits (catches leaked/deleted keys!) | `~1–5s` |
-| **GitHub CI/CD PR & post-push** | [`.github/workflows/codeshield-pr.yml`](.github/workflows/codeshield-pr.yml) | Unbypassable PR gate (rules + taint + deps + optional ML + SARIF) | `~5–20s` |
-| **Full repo CLI audit** | `codeshield scan --all --smart-ml --skip-tests --skip-examples` | Full rules + cross-file taint + 5-eco OSV + 2-stage ML (`65–95%` skipped) | `5–45s` |
-| **Web dashboard** | `backend/app.py` + `frontend/` | Unified `/scan`, `/scan/compare` (CodeBERT vs GraphCodeBERT vs Qwen), `/scan/repository` | Live / self-hosted |
-| **Docker CLI / Backend** | `Dockerfile` / `docker-compose.yml` | Non-root `codeshield` container (`cli` & `backend` targets + optional `Caddy` TLS profile) | Zero local setup |
-| **Reusable GitHub Action** | [`action.yml`](action.yml) | `uses: Sia3136/CodeShieldAI@main` (auto-fetches SHA256-verified `offline_osv.json` + SARIF) | `~5–20s` |
-| **FP-triage reranker *(opt-in)*** | `codeshield scan --all --triage` | `0.5B` INT8 ONNX (`907 MB`, `t=0.425`) on rule hits only (`28%–34%` FP red, `87%–92%` recall) | `6.3s` load + `2.4s/hit` |
-
-> **What about leaks in an *earlier* push?**
-> `--staged` and `--range` only scan *new* changes. To catch a secret committed or pushed earlier (even if deleted in a later commit or bypassed with `--no-verify`), run **`python -m codeshield scan --history --max-commits 200`** — it flags the exact commit hash with redacted values so you can rotate the credential and clean history.
+- **Live Web App:** https://code-shield-ai-brown.vercel.app
+- **Live API (`Fly.io`, `116 MB`):** https://codeshield-api-siya.fly.dev/health
+- **Component READMEs:** [**`backend/README.md`**](backend/README.md) · [**`frontend/README.md`**](frontend/README.md) · [**`ml/README.md`**](ml/README.md)
+- **Guides & Reports:** [**Getting Started**](docs/GETTING_STARTED.md) · [**Self-Hosting**](docs/self-hosting.md) · [**53-Repo Benchmark Matrix**](reports/v5_2_full_benchmark_matrix.md) · [**Production Audit**](reports/v5_2_production_audit.md) · [**Limitations**](docs/LIMITATIONS.md) · [**Changelog**](CHANGELOG.md)
 
 ---
 
-## Verified Highlights (`v4.5`, 19 Real-World Repos + Live ONNX)
+## 1. Architecture (How It Works)
 
-### 1. Deterministic Real-Repo Benchmarks (100% Offline)
-- **`expressjs/express`** (`--skip-tests --skip-examples`): **`PASS`, `0` hits** (`60 → 0`)
-- **`pallets/flask`**: **`0` rule/secret FPs** (`1` `LOW` CLI env-var open + `9` live `offline-osv`)
-- **`fastapi/fastapi`** (`--skip-tests --skip-examples`): **`0` false `BLOCK`s** (`4` warnings across `2,035` files)
-- **`spring-projects/spring-petclinic`**: **`0` rule/secret FPs** (`13` live `offline-osv`)
-- **`OWASP/NodeGoat` (lockfile check)**: **`77` live transitive `offline-osv` CVEs** (`package-lock.json` + `package.json`), **`5` malicious `CWE-506`**, `3` `js-taint`, `1` `CWE-1333` ReDoS
-- **`tokio-rs/mini-redis` (Rust)**: **`0` code/secret FPs** + **`11` live `crates.io` `offline-osv`** (`Cargo.lock` added `5` hidden transitive CVEs)
-- **`adeyosemanputra/pygoat`**: **`python-taint: 4 → 5`** (deep SSRF `CWE-918`) + **`75` live PyPI advisories**
-- **`0c34/govwa` (vuln Go)**: **`BLOCK`, `13` real hits** (`2` `CWE-89`, `6` `CWE-79`, `3` `CWE-327`, `2` live `Go` `offline-osv`, `0` FP on `Prepare`)
-- **`WebGoat/WebGoat` (vuln Java, `--skip-tests`)**: **`BLOCK`, `334 → 58` (`-82.6%`)**, `CWE-312: 258 → 4`, `Java CWE-89: 0 → 2`, `31` live `offline-osv`
-- **`OWASP/juice-shop`**: **`BLOCK`, `393 → 102`** (`-74%` w/ `--skip-tests`), caught **`2` real `Zip-Slip` archives** & `11` live `offline-osv`
-- **`OWASP/wrongsecrets`**: **`BLOCK`, `143` hits** (`30` secrets, `15` live `offline-osv`)
-- **`we45/Vulnerable-Flask-App`**: **`BLOCK`, `19` hits** (`0.72s`, JWT `CWE-347`, `eval`, `python-taint` SQLi, `13` live `offline-osv`)
-- **`digininja/DVWA` (PHP)**: **`BLOCK`, `94 → 47` (`-50%`)**, `0` static DDL `CWE-89` FPs
-- **`madler/zlib v1.2.11`**: **`649 → 96` (`-85.2%`)**, `CWE-22: 555 → 2`, `3.09s`
+```mermaid
+flowchart LR
+  subgraph Offline["100% Offline Developer & CI Path (0 .env creds)"]
+    CLI["CLI / pre-commit / pre-push"] --> CORE["codeshield.scanner"]
+    VSC["VS Code Extension (--file)"] --> CORE
+    GHA["GitHub Action / Docker CLI"] --> CORE
+    CORE --> GATES["1. File/Archive/Binary Gate"]
+    GATES --> SEC["2. Redacted Secrets + --history"]
+    SEC --> RULES["3. Rules + IaC + AST (C/C++/Java/Go/Rust)"]
+    RULES --> TAINT["4. Cross-File Taint (Py / JS / Go)"]
+    TAINT --> DEPS["5. 5-Eco OSV + Lockfiles (deduped)"]
+    DEPS --> ML_OPT["6. Optional INT8 ONNX + FP-Triage (t=0.425)"]
+    ML_OPT --> DEC["BLOCK / WARN / PASS (Terminal, JSON, SARIF, PDF)"]
+  end
 
-Full honest matrix & limitations: [docs/LIMITATIONS.md](docs/LIMITATIONS.md).
-
-### 2. Production ML Models (Both Live Offline ONNX `MatMulNBits` INT8, `2.41 GB` each)
-- **`c_cpp` (`PrimeVul` test, `2.21%` vuln):** `PR-AUC = 0.1715`, `ROC-AUC = 0.8662`, `F1 = 0.2461`, `FPR = 2.32%` (`2.6×` F1 & `18×` lower FPR vs GraphCodeBERT).
-- **`java` (`MegaVul` test, `5.70%` vuln):** `PR-AUC = 0.4908`, `ROC-AUC = 0.9010`, `F1 = 0.4845`, `FPR ≤ 2%` (`P = 55.9%`). Live offline: `spring-petclinic` `3.9%` warn / `2.0%` strict (`6/8` in `src/test/`); `WebGoat` `src/main/` `jwt` controllers `10/10` warn / `9/10` strict.
-- **Honestly rejected (NOT shipped):** Python (`PyCode-Vul`, OOD `ROC-AUC = 0.4364`) and JS (`Kaggle + sijjeel`, OOD `ROC-AUC = 0.5750`, `FPR = 94.6%`). Python & JS/TS use rules + cross-file taint + secrets.
-
-### 3. Offline Dependency Snapshot (`data/offline_osv.json`, `9.58 MB`)
-Covers **5 ecosystems** with version-range matching (`affected[].ranges` / `versions`): `PyPI`, `npm`, `Maven`, `Go`, and `crates.io`. Refresh anytime with:
-```bash
-# Refresh directly from OSV buckets (writes .sha256) or fetch weekly SHA256-verified release snapshot:
-python -m codeshield update-db
-python -m codeshield update-db --from-release
+  subgraph Cloud["Live Split-Tier Web Platform (Zero HF Space)"]
+    WEB["Vercel (React + Vite)"] -->|"Strict CORS"| API["Fly.io FastAPI (116 MB slim)"]
+    API -->|"SSRF-hardened clone / async jobs"| CORE
+    API -->|"POST /score (c_cpp, java)"| MODAL["Modal Serverless ONNX (5.81 GB vol)"]
+  end
 ```
 
+### Key Working Tech
+- **Scanner (`codeshield/`):** pure Python (`>=3.10`) + `tree-sitter` (`c`, `cpp`, `java`, `go`, `rust`), stdlib `tarfile`/`zipfile` Zip-Slip inspection, SQLite scan history & content-addressed inference cache (`0.036 ms/fn`).
+- **ML (`ml/`):** `Qwen2.5-Coder-1.5B` (`c_cpp`, `java`) + `Qwen2.5-Coder-0.5B` FP-triage reranker, LoRA fine-tuned on Kaggle T4, exported with `--opset 18` to **`MatMulNBits` INT8 ONNX** (`Spearman r = 0.9991` vs FP32).
+- **Web API (`backend/`):** FastAPI (`116 MB` non-root Docker on Fly.io), SSRF/DNS-rebinding hardened Git cloner (`GIT_CONFIG_COUNT=4`), sliding-window rate limits (`429`), `512 KB` snippet cap (`413`), async `JobManager` (`REDIS_URL` optional), SQLAlchemy Postgres/SQLite adapter, Prometheus `/metrics`, optional `SENTRY_DSN`.
+- **Frontend (`frontend/`):** React 18 + Vite `6.4.6` + TypeScript + Tailwind v4 on Vercel (`npm audit` `19 → 1`, `0` critical).
+- **Supply Chain & CI:** `SHA256SUMS` verification (`download-models`, `update-db --from-release`), weekly Monday `offline_osv.json` GitHub Action cron (`db-latest`), GHCR Docker builds, PyPI OIDC workflow, and **11/11 offline CI test suites**.
+
 ---
 
-## Quick Start
+## 2. Live Deployments & Systems Used
 
+| Component | Hosted On | Status / URL | Cost Tier |
+|---|---|---|---|
+| **Frontend Dashboard** | **Vercel** | **LIVE** — https://code-shield-ai-brown.vercel.app (`fly.dev: True, hf.space: False`) | Free |
+| **FastAPI Backend** (`116 MB`) | **Fly.io** (`Siya Rozani` / `personal`) | **LIVE** — https://codeshield-api-siya.fly.dev (`/health`, `/metrics`, `/scan*`) | Free / ~$0–5/mo |
+| **ONNX ML Worker** (`5.81 GB`) | **Modal** (`sia3136`) | **LIVE** — `codeshield-onnx-inference` (`c_cpp`, `java`, `fp_triage` all `HTTP 200`) | Scale-to-zero |
+| **Docker Images** | **GHCR** | **LIVE** — `ghcr.io/sia3136/codeshield:{cli,backend}-latest` | Free |
+| **Weekly 5-Eco CVE DB** | **GitHub Releases (`db-latest`)** | **LIVE** — `.github/workflows/update-offline-osv.yml` + `.sha256` | Free |
+| **CLI / Hooks / VS Code** | **Local / CI** | **Released** — [`v4.5.0` `.whl`](https://github.com/Sia3136/CodeShieldAI/releases/tag/v4.5.0) + `action.yml` | Free |
+| **Old Hugging Face Space** | — | **Deleted** (fully replaced by Fly.io + Modal) | — |
+
+---
+
+## 3. Exact ML Benchmarks & Why We Made Every Decision
+
+Full methodology & every script explained: [**`ml/README.md`**](ml/README.md).
+
+| Model | Test Split | `ROC-AUC` | `PR-AUC` | `F1` | `FPR` | OOD Gate (500 Unseen Pairs) | Decision |
+|---|---|---:|---:|---:|---:|---|---|
+| CodeBERT (`v2.0` baseline) | PrimeVul (`24,788` C/C++, `2.2%` vuln) | — | `0.1163` | `0.0849` | `47.13%` | — | Baseline only |
+| GraphCodeBERT (`v2.0` baseline) | PrimeVul (`24,788` C/C++, `2.2%` vuln) | — | `0.1141` | `0.0931` | `41.74%` | — | Baseline only |
+| **`Qwen2.5-Coder-1.5B` (`c_cpp`)** | PrimeVul (`24,788`, `2.2%` vuln, `t=0.82`) | **`0.8662`** | **`0.1715`** | **`0.2461`** | **`2.32%`** | Real-repo verified | **✅ SHIPPED** (`2.41 GB`) |
+| **`Qwen2.5-Coder-1.5B` (`java`)** | MegaVul (`6,088`, `5.7%` vuln, `t=0.505`) | **`0.9010`** | **`0.4908`** | **`0.4845`** | **`4.58%`** | Live `WebGoat` / `petclinic` | **✅ SHIPPED** (`2.41 GB`) |
+| **`Qwen2.5-Coder-0.5B` (`fp_triage`)** | Real rule hits (`727`, `12.0%` TP, `t=0.425`) | **`0.6684`** | **`0.3202`** (`2.7×`) | `0.2436` | **`-28.0%` FPs** | `87.4%` TP recall (`76/87`) | **✅ SHIPPED** (`0.91 GB`, opt-in) |
+| `Qwen2.5-Coder-1.5B` (`python`) | `PyCode-Vul` (`3,558` in-dist) | `0.9983` | `0.9977` | `0.9844` | `1.33%` | **`ROC-AUC = 0.4364`** (`42.2%` pairwise) | **❌ REJECTED** |
+| `Qwen2.5-Coder-1.5B` (`js`) | Kaggle + `sijjeel` (`2,437` in-dist) | `0.9583` | `0.9568` | `0.8740` | `13.34%` | **`ROC-AUC = 0.5750`**, **`94.6%` FPR** | **❌ REJECTED** |
+
+**Why we did everything:**
+1. **Cleaned `v1_merged` first:** found `1,997` conflicting labels and `3,636` `train ∩ test` duplicate leaks (`44.89%` > `256` tokens!).
+2. **Used `2048`-token windows + `1:5` imbalance + temperature calibration:** beat GraphCodeBERT by **`2.6×` F1** and **`18×` lower FPR** on C/C++.
+3. **Chose `MatMulNBits` INT8 WO:** naive `QInt8` destroyed ranking (`Spearman r = 0.1814`); `MatMulNBits` cut size `5.89 → 2.30 GB` with **`r = 0.9991`**.
+4. **Honesty over hype:** Python and JS models looked incredible in-distribution (`F1 = 0.98 / 0.87`) but **collapsed on unseen Zenodo vuln/patch pairs** — so we intentionally excluded them. Python, JS/TS, Go, and Rust rely on fast, accurate deterministic rules + cross-file taint + 5-ecosystem OSV.
+
+---
+
+## 4. Real-Repo Benchmark Results (`53` Repos Tested: `30` Multi-Lang + `23` `Sia3136`)
+
+Full per-repo table: [**`reports/v5_2_full_benchmark_matrix.md`**](reports/v5_2_full_benchmark_matrix.md).
+
+- **Vulnerable repos detected (`BLOCK`):** **`12 / 12` (`100%`)** across Python, JS/TS, Java, Go, and C/C++:
+  - Python: `pygoat` (`45`: `5` `python-taint`, `2` secrets, `27` OSV), `Vulnerable-Flask-App` (`23`), `vulpy` (`25`)
+  - JS/TS: `NodeGoat` (`55`: `5` malicious `CWE-506`, `3` `js-taint`, `42` OSV), `dvna` (`41`), `vulnerable-node` (`23`: `6` `js-taint`)
+  - Java: `WebGoat` (`76 → 49`), `wrongsecrets` (`128 → 90`, `30` secrets), `VulnerableApp` (`97 → 68`)
+  - Go: `govwa` (`17`: `CWE-89/79/327/942` + deduped `go.mod`/`go.sum` OSV), `go-test-bench` (`52`, `36` `BLOCK`)
+  - C/C++: `zlib v1.2.11` (`96 → 44`)
+- **Benign repos with `0` false `BLOCK`s (`--skip-tests --skip-examples`):**
+  - `express` (`50 → 0` `PASS`), `flask` (`2` WARN), `requests` (`18 → 3` WARN), `spring-petclinic` (`4` OSV), `gson` (`7` WARN), `mini-redis` (`8` OSV / `0` code), `ripgrep` (`4` WARN), `serde-json` (`4` WARN), `anyhow` (`1` WARN), `leveldb` (`20` WARN).
+- **All `23/23` public `Sia3136` repos scanned (`3m 44s`):** `15 PASS`, `3 WARN` (`BidCraft`, `ViewX`, `FrameFind`), `5 BLOCK` (caught real `CWE-502` `pickle.load()` calls in `MedCheck`/`loan-management-task-`, plus `secret-scan` hits in forked `AsliKaun-` `frontend/app.js:152` and `Aarogya-Sampark` `.env.example:12`).
+
+---
+
+## 5. How to Use (7 Access Modes — `6` Need Zero `.env` Creds)
+
+| Mode | Command / Entry | Verified Result |
+|---|---|---|
+| **CLI (`--all`)** | `python -m codeshield scan --all --skip-tests --skip-examples` | `0.6–27s` offline |
+| **Git history secret audit** | `python -m codeshield scan --history --max-commits 200` | Caught deleted fake key (`1.19s`) |
+| **Pre-commit / pre-push** | `python -m codeshield init` *(add `--with-push-ml` for opt-in ML)* | `<1s` staged blobs |
+| **VS Code on-save** | [vscode-extension/](vscode-extension/README.md) (`--file <path>`) | `0.94s` cold / `~30ms` inline |
+| **Docker CLI (`ghcr.io`)** | `docker run --rm -v "${PWD}:/repo:ro" ghcr.io/sia3136/codeshield:cli-latest scan --repo /repo --all --skip-tests` | Zero Python setup |
+| **GitHub Action** | `uses: Sia3136/CodeShieldAI@main` ([`action.yml`](action.yml)) | Auto-fetches SHA256 OSV + SARIF |
+| **Web Dashboard** | https://code-shield-ai-brown.vercel.app *(optional; anonymous scanning needs 0 secrets)* | `Fly.io → Modal` live |
+
+### Manual Testing Guide (Try It Yourself in 2 Minutes)
 ```bash
-# Install standalone wheel or run directly from repo root
+# 1. Install locally in editable mode
 pip install -e .
 
-# Or run via Docker (zero Python/Tree-sitter setup)
-docker build --target cli -t codeshield .
-docker run --rm -v "${PWD}:/repo:ro" codeshield scan --repo /repo --all --skip-tests --skip-examples
+# 2. Run all 11 offline CI test suites
+for f in codeshield/tests/test_*.py; do python "$f"; done
 
-# Install non-blocking pre-commit hook (add --with-push-ml for opt-in pre-push ML)
-python -m codeshield init
+# 3. Export JSON, SARIF (GitHub Code Scanning), and PDF reports
+python -m codeshield scan --all --skip-tests --format json --out report.json
+python -m codeshield scan --all --skip-tests --format sarif --out report.sarif
+python -m codeshield scan --all --skip-tests --format pdf --out report.pdf
 
-# Daily commands
-python -m codeshield scan --staged
-python -m codeshield scan --history --max-commits 200
-python -m codeshield scan --all --skip-tests --skip-examples --smart-ml
-python -m codeshield scan --all --format sarif --out codeshield.sarif
-python -m codeshield download-models --verify-sha256 models/SHA256SUMS
+# 4. Run optional FP-triage reranker on C/C++ or Java rule hits (calibrated t=0.425)
+python -m codeshield scan --all --triage
+
+# 5. Test the live cloud API directly
+curl https://codeshield-api-siya.fly.dev/health
+curl -X POST https://codeshield-api-siya.fly.dev/scan \
+  -H "Content-Type: application/json" \
+  -d '{"code":"import os\nos.system(user_cmd)","model":"CodeShield-Rules","filename":"demo.py"}'
+
+# 6. Check local ONNX models & refresh weekly SHA256-verified CVE DB
+python -m codeshield download-models
 python -m codeshield update-db --from-release
-```
-
-### Offline Verification Suite (`11/11` in GitHub Actions CI)
-```bash
-python codeshield/tests/test_v2_6_offline.py
-python codeshield/tests/test_v2_7_pr_scan.py
-python codeshield/tests/test_v3_1_rules.py
-python codeshield/tests/test_v3_3_taint_js.py
-python codeshield/tests/test_v4_1_regressions.py
-python codeshield/tests/test_v4_2_lang_rules.py
-python codeshield/tests/test_v4_3_ast_taint_rules.py
-python codeshield/tests/test_v4_4_idor_and_orm.py
-python codeshield/tests/test_v4_5_lockfiles_iac_triage.py
-python codeshield/tests/test_v5_1_supply_chain_and_ssrf.py
-python codeshield/tests/test_v5_2_cloud_and_jobs.py
 ```
 
 ---
 
-## Repo Layout
-- `codeshield/` — standalone CLI & scanner (`_bundled/`, `deps.py`, `gates.py`, `taint_python.py`, `taint_js.py`, `taint_go.py`, `triage.py`, `model_onnx.py`, `tests/`)
-- `backend/` — SSRF-hardened FastAPI server (`/scan`, `/scan/compare`, `/models/benchmarks`, `/scan/repository`, `/scan/repository/async`, `/jobs/{id}`, `/health`, `/metrics`), `jobs.py`, `storage.py` (Postgres/SQLite), `modal_worker.py`
-- `frontend/` — React + Vite dashboard (model comparison UI)
-- `ml/` — training, eval, ONNX export, Tree-sitter C/C++/Java/Go/Rust parser
-- `vscode-extension/` — local on-save inline diagnostics
-- `Dockerfile`, `docker-compose.yml`, `Caddyfile`, `fly.toml`, `action.yml` — production container, Fly.io, self-hosted TLS stack & GitHub Action
-- `docs/`, `reports/`, `notebooks/`, `scripts/`, `config/`
+## 6. Where Else You Can Publish / Release CodeShield
+- **PyPI (`pip install codeshield-ai`):** workflow already built ([`publish-pypi.yml`](.github/workflows/publish-pypi.yml)) — just link once at `pypi.org/manage/account/publishing/` (OIDC, zero API tokens).
+- **Documentation Site (`MkDocs Material` + GitHub Pages or Read the Docs):** turn `docs/` + all 4 `README.md`s into a searchable website for free in ~10 minutes.
+- **GitHub Action Marketplace:** publish [`action.yml`](action.yml) directly from the repo's GitHub Release page (1 checkbox) so anyone can discover `uses: Sia3136/CodeShieldAI@v4.5.0`.
+- **VS Code Marketplace:** package [`vscode-extension/`](vscode-extension/) with `vsce package && vsce publish` for 1-click inline squigglies.
+- **Docker Hub / GHCR:** already live on GHCR (`ghcr.io/sia3136/codeshield`); make the package **Public** in GitHub Package Settings for unauthenticated `docker pull`.
+- **Community / Portfolio:** Hugging Face model cards (for the `c_cpp`, `java`, `fp_triage` ONNX weights), `awesome-static-analysis` / `awesome-appsec` PRs, and a short write-up highlighting the **honest OOD rejection of Python/JS models**!
+
+---
+
+## 7. Known Limitations (Honest Summary)
+See full details in [**`docs/LIMITATIONS.md`**](docs/LIMITATIONS.md):
+- Go colocated `*_test.go` files are not skipped by `--skip-tests` yet (`gin`, `logrus`, `cobra`).
+- Pre-sized C89 `sprintf`/`strcpy` (`cJSON`, `zlib`) still generate rule alerts; `--triage` is opt-in and scoped to `c_cpp`/`java`.
+- `OWASP/juice-shop` hit a transient clone exit 128 in the latest batch (previously verified `393 → 102` with `2` `Zip-Slip` archives in `v4.1`).
+- Offline OSV snapshots can flag packages with open-ended `introduced` ranges (no `fixed` version recorded yet).
+- Local Git hooks can be bypassed with `--no-verify` — always keep the CI PR gate enabled.
+
+---
+
+## 8. Repository Layout
+```text
+CodeShieldAI/
+├── codeshield/           # Standalone CLI & scanner (_bundled/, deps, gates, taint_{py,js,go}, triage, 11 CI tests)
+├── backend/              # FastAPI (Fly.io), modal_worker.py, jobs.py, storage.py, SSRF-hardened repo_scanner.py → backend/README.md
+├── frontend/             # React + Vite + TS dashboard (Vercel) → frontend/README.md
+├── ml/                   # Training, OOD eval, ONNX export, Tree-sitter AST → ml/README.md
+├── vscode-extension/     # Local on-save inline diagnostics (--file)
+├── config/               # Locked temperature & thresholds (thresholds.json)
+├── data_eval/            # Curated AI-generated code snippet benchmark
+├── docs/                 # GETTING_STARTED, self-hosting, LIMITATIONS, archive/
+├── reports/              # Active benchmarks & audits (historical v2/v3 in reports/archive/)
+├── notebooks/            # Kaggle FP-triage training & CPU ONNX export (archive/ for older runs)
+├── scripts/              # Standalone offline OSV snapshot builder
+├── Dockerfile / docker-compose.yml / Caddyfile / fly.toml / action.yml
+└── .github/workflows/    # tests (11/11), PR gate, GHCR Docker, weekly OSV cron, PyPI OIDC
+```
