@@ -88,7 +88,8 @@ _(`*` = `--skip-tests` / `--skip-examples` used. `logicalhacking/DVJA` returned 
 
 ---
 
-## 4. Resolved Limitations (No Longer Open as of `v5.1`)
+## 4. Resolved Limitations (No Longer Open as of `v5.2`)
+- ~~Sleeping Hugging Face Space, GitPython 3.2 `-c` clone error, overly broad CORS regex & hardcoded `hf.space` callback HTMLs~~ → Replaced HF Space with live **Fly.io** (`codeshield-api-siya.fly.dev`, `116 MB`) + **Modal** (all 3 ONNX models live), switched clone hardening to `GIT_CONFIG_COUNT=4`, tightened CORS to `^https://code-shield-ai[a-z0-9-]*\.vercel\.app$`, and rebuilt `frontend/dist/` with zero `hf.space` refs (`reports/v5_2_production_audit.md`).
 - ~~Unvalidated `/scan/repository` Git URLs, token log leak & missing API caps~~ → Hardened `backend/repo_scanner.py` (HTTPS host allowlist, DNS/IP SSRF guard blocking `169.254.169.254`/loopback/private IPs, disabled Git hooks/LFS/submodules, `50 MB` clone cap, token redaction) + sliding-window rate limits, `512 KB` snippet cap, `/health` & `/metrics` in `backend/app.py`.
 - ~~No Docker image, reusable `action.yml`, SHA256 verification, or automated OSV refresh~~ → Added multi-stage non-root `Dockerfile`, `docker-compose.yml` + `Caddyfile`, `action.yml`, `SHA256SUMS` verification in `cli.py`, weekly `update-offline-osv.yml` cron, and `publish-pypi.yml` (OIDC).
 - ~~Manifest + lockfile duplicate `offline-osv` hits (`go.mod` + `go.sum`)~~ → Deduplicated by `(rule_id, title)` in `codeshield/scanner.py` (`test_offline_osv_dedup()`).

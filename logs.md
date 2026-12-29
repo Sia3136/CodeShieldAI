@@ -555,3 +555,10 @@ Running log of what was built, measured, and discovered in each version.
   - Added warm ONNX session caching + wired `MODAL_INFERENCE_URL` fallback into `backend/app.py` and `fly.toml`; verified Fly.io `/models/benchmarks` returns `qwen_onnx_available: {'c_cpp': True, 'java': True}, qwen_backend: 'modal'`.
   - Fixed `tokenizers 1.0.1` breaking API change by slicing `enc.ids[:max_len]` + pinning `tokenizers>=0.20,<1.0` (`0.23.3`).
   - Live `fp_triage` smoke test **PASS** (`HTTP 200`, `12.05s` cold / `11.36s` warm). `qwen_v2_5_onnx` (`2.42 GB`) and `qwen_v3_2_java_onnx` (`2.42 GB`) uploading to `codeshield-models` in background.
+- **Full Live Production Audit — `Fly.io` + `Modal` + `Vercel` (`reports/v5_2_production_audit.md`, 2026-12-29):**
+  - All 3 ONNX models confirmed byte-for-byte on Modal (`fp_triage`, `c_cpp`, `java`); fixed `KeyError: 'temperature'` on flagged Modal `/scan` responses (`12a3405`).
+  - Caught & fixed `GitPython 3.2.1` `-c` block in `backend/repo_scanner.py` (`GIT_CONFIG_COUNT=4` env vars, `ee7b6e2`) → live async `cJSON` scan passed in **`2s`** (`49` files, `25` findings).
+  - Tightened CORS regex (`ee7b6e2`): dropped deleted `*.hf.space` and arbitrary `*.vercel.app` → **`^https://code-shield-ai[a-z0-9-]*\.vercel\.app$`** (`6/6` ALLOW/BLOCK verified live).
+  - Replaced last 3 hardcoded `hf.space` URLs in `frontend/public/{callback,github-callback,google-callback}.html` with `https://codeshield-api-siya.fly.dev` and rebuilt clean `frontend/dist/` (**`0` `hf.space` matches**).
+  - All SSRF (`5/5` `400`), `413` oversized, `404` missing job, `/health`, `/metrics`, `/scan`, `/scan/compare`, and `Fly → Modal` `java`/`c_cpp`/`fp_triage` checks **PASS**.
+  - Old HF Space deleted; user chose to skip Fly DB/OAuth secrets and PyPI publishing (anonymous scanning + ML live without them).

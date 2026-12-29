@@ -16,6 +16,9 @@ All notable releases of **CodeShieldAI** are documented here. GitHub Releases ar
   - Added SQLAlchemy 2.x `ScanStorage` supporting **Postgres** (`DATABASE_URL` / `POSTGRES_DSN`) in production or local **SQLite** out of the box.
   - Added optional `SENTRY_DSN` error-monitoring hook (no-op when unset).
 - **CI:** added `codeshield/tests/test_v5_2_cloud_and_jobs.py` (**11/11 offline suites PASS**).
+- **Live Cloud Deployment & Production Audit (`reports/v5_2_production_audit.md`):**
+  - Deployed **`https://codeshield-api-siya.fly.dev`** (`116 MB` slim non-root container) + Modal serverless ONNX worker (`c_cpp`, `java`, `fp_triage` — all 3 verified `HTTP 200`).
+  - Added `.github/workflows/docker-ghcr.yml` (GHCR `cli` + `backend` images live), fixed `KeyError: 'temperature'` on flagged Modal responses, switched Git clone hardening to `GIT_CONFIG_COUNT=4` (for GitPython 3.2+), tightened CORS regex to drop deleted `*.hf.space` and stranger `*.vercel.app` origins (`6/6` verified), and removed last 3 hardcoded `hf.space` URLs in `frontend/public/*.html` + rebuilt `frontend/dist/`.
 
 ---
 

@@ -65,9 +65,13 @@
                 return;
             }
 
+            // Use the HuggingFace backend in production, local proxy in dev
+            const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+            const backendBase = isLocal ? '/api' : 'https://codeshield-api-siya.fly.dev';
+
             try {
                 // Send code to backend
-                const response = await fetch('/api/auth/google/callback', {
+                const response = await fetch(`${backendBase}/auth/google/callback`, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
