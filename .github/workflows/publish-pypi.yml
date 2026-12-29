@@ -44,11 +44,11 @@ jobs:
 
   pypi-publish:
     needs: build-and-checksum
-    if: github.event_name == 'release' && !github.event.release.prerelease
+    if: (github.event_name == 'release' && !github.event.release.prerelease) || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     environment:
       name: pypi
-      url: https://pypi.org/p/codeshield
+      url: https://pypi.org/p/codeshield-scanner
     steps:
       - name: Retrieve built distributions
         uses: actions/download-artifact@v4
