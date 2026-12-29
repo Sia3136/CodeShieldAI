@@ -5,6 +5,8 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "codeshield-scanner"
 version = "6.0.0"
+readme = "README.md"
+license = { text = "MIT" }
 description = "Offline vulnerability and secret scanner with streaming full-history Git audits, >5MB chunk streaming, SQLite scan cache, 5-eco OSV + lockfiles, cross-file taint (Python/JS/Go), Rust/Go/Java/C++ rules & AST, and calibrated Qwen2.5-Coder ONNX INT8 models"
 requires-python = ">=3.10"
 dependencies = [
