@@ -96,7 +96,41 @@ Direct check proving we **do** scan every eligible working-tree file — and cla
 
 ---
 
-## 7. Live Cloud Production Audit ([`reports/v5_2_production_audit.md`](reports/v5_2_production_audit.md))
+## 7. Statistical Rigor — 95% Bootstrap CIs (`n = 10,000`, seed `42` · [`reports/v6_0_bootstrap_ci.md`](reports/v6_0_bootstrap_ci.md))
+
+Computed directly from locked test-split confusion matrices via [`ml/compute_bootstrap_ci.py`](ml/compute_bootstrap_ci.py) (zero retraining):
+
+| Model & Split | N | Precision (95% CI) | Recall (95% CI) | F1 (95% CI) | FPR (95% CI) |
+|---|---:|---|---|---|---|
+| CodeBERT (`v2.0`, PrimeVul test, `t=0.85`) | 24,788 | `0.0444 [0.0407, 0.0481]` | `0.9672 [0.9516, 0.9811]` | `0.0849 [0.0782, 0.0916]` | `47.13% [46.50%, 47.76%]` |
+| GraphCodeBERT (`v2.0`, PrimeVul test, `t=0.85`) | 24,788 | `0.0490 [0.0449, 0.0530]` | `0.9490 [0.9296, 0.9664]` | `0.0931 [0.0857, 0.1005]` | `41.74% [41.12%, 42.36%]` |
+| **Qwen2.5-Coder-1.5B `c_cpp` (PrimeVul, `t=0.82`)** | 24,788 | **`0.2170 [0.1867, 0.2478]`** | `0.2842 [0.2457, 0.3225]` | **`0.2461 [0.2141, 0.2780]`** | **`2.32% [2.14%, 2.51%]`** |
+| **Qwen2.5-Coder-1.5B `java` (MegaVul, `t=0.505`)** | 6,088 | **`0.4258 [0.3811, 0.4719]`** | **`0.5620 [0.5103, 0.6141]`** | **`0.4845 [0.4415, 0.5268]`** | **`4.58% [4.05%, 5.13%]`** |
+| **Qwen2.5-Coder-1.5B `java` (MegaVul, `t=0.75`)** | 6,088 | **`0.5587 [0.4956, 0.6203]`** | `0.3977 [0.3456, 0.4484]` | **`0.4646 [0.4127, 0.5124]`** | **`1.90% [1.55%, 2.26%]`** |
+| **Qwen2.5-Coder-0.5B `fp_triage` (`t=0.425`)** | 727 | `0.1415 [0.1128, 0.1711]` | **`0.8736 [0.8000, 0.9388]`** | `0.2436 [0.1990, 0.2875]` | **FP red `27.97% [24.49%, 31.46%]`** |
+| Rejected `python` (Zenodo OOD 500 pairs) | 1,000 | `0.4083 [0.3433, 0.4757]` | `0.1780 [0.1456, 0.2119]` | `0.2479 [0.2060, 0.2897]` | `25.80% [21.97%, 29.67%]` |
+| Rejected `javascript` (Zenodo OOD 500 pairs) | 1,000 | `0.4984 [0.4666, 0.5307]` | `0.9400 [0.9185, 0.9598]` | `0.6514 [0.6224, 0.6793]` | `94.60% [92.56%, 96.48%]` |
+
+- **FPR Reduction Significance (`Qwen c_cpp` `2.32%` vs `GraphCodeBERT` `41.74%`, `n=24,239` negatives):** **`z = 104.71, p < 1e-16`**.
+- **OOD Pairwise Ranking Accuracy (`500` unseen pairs, random = `50%`):** rejected `python` **`42.20% [37.80%, 46.40%]`** (below random!), rejected `javascript` **`54.20% [50.00%, 58.60%]`** (overlaps random!).
+
+---
+
+## 8. External SAST Comparison — CodeShieldAI vs. Bandit (`5` Python Repos · [`reports/v6_0_bandit_comparison.md`](reports/v6_0_bandit_comparison.md))
+
+| Repo | Type | CS Decision | CS Code/Secret/Taint (`BLOCK`) | CS Taint | CS OSV | CS Time | Bandit Total (`H`/`M`/`L`) | Bandit Time |
+|---|---|---|---:|---:|---:|---:|---|---:|
+| `pygoat` | vuln | `BLOCK` | 18 (`10`) | 5 | 27 | 12.00s | 130 (`23`/`32`/`75`) | 4.80s |
+| `Vulnerable-Flask-App` | vuln | `BLOCK` | 9 (`4`) | 1 | 13 | **0.72s** | 9 (`1`/`2`/`6`) | 1.17s |
+| `vulpy` | vuln | `BLOCK` | 18 (`8`) | 2 | 7 | 4.24s | 51 (`4`/`36`/`11`) | 1.49s |
+| `flask` | **benign** | `WARN` | **1 (`0`)** | 1 | 1 | 3.81s | **12 (`1`/`3`/`8`)** | 1.94s |
+| `requests` | **benign** | `WARN` | **0 (`0`)** | 0 | 3 | 3.66s | **16 (`0`/`0`/`16`)** | 1.53s |
+
+- **On benign production frameworks (`flask` + `requests`):** CodeShield raises **`1` code/taint hit (`0 BLOCK`)** vs Bandit's **`28` hits (`1 H, 3 M, 24 L`)** (**`96.4%` less noise**), while catching **`3/3` vulnerable apps**, **`8` cross-file taint flows**, and **`47` offline OSV CVEs** that Bandit cannot detect.
+
+---
+
+## 9. Live Cloud Production Audit ([`reports/v5_2_production_audit.md`](reports/v5_2_production_audit.md))
 
 - **Vercel (`https://code-shield-ai-brown.vercel.app`):** live bundle `/assets/index-CPleYTrE.js` verified `fly.dev: True, hf.space: False`.
 - **Fly.io (`https://codeshield-api-siya.fly.dev`, `116 MB` slim non-root):** `/health`, `/metrics`, `/models/benchmarks`, `/scan`, `/scan/compare`, async `cJSON` scan (`2s`, `49` files, `25` hits) all `HTTP 200`; `5/5` SSRF `HTTP 400`; `>512 KB` `HTTP 413`; missing job `HTTP 404`; strict CORS `6/6`.
