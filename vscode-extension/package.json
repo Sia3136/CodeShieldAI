@@ -2,7 +2,14 @@
   "name": "codeshield-offline",
   "displayName": "CodeShield Offline Security Scanner",
   "description": "Fast on-save offline vulnerability & secret diagnostics powered by CodeShield CLI (zero telemetry).",
-  "version": "4.1.0",
+  "publisher": "Sia3136",
+  "version": "6.0.0",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Sia3136/CodeShieldAI.git"
+  },
+  "files": ["extension.js", "readme.md", "LICENSE"],
   "engines": { "vscode": "^1.80.0" },
   "categories": ["Linters", "Other"],
   "activationEvents": ["onStartupFinished"],
