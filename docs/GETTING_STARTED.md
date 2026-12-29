@@ -25,11 +25,17 @@
 # Install once from repo root (or download wheel from GitHub Releases v4.5.0)
 pip install -e .
 
-# Full repo scan (skips noisy test/example folders)
+# Full repo scan (skips noisy test/example folders incl. *_test.go; unlimited local timeout; cached!)
 python -m codeshield scan --all --skip-tests --skip-examples
 
-# Catch leaked/deleted secrets from PAST commits
-python -m codeshield scan --history --max-commits 200
+# Full repo + FULL streaming Git-history secret scan in one command (redacted)
+python -m codeshield scan --all --with-history --skip-tests --skip-examples
+
+# Catch leaked/deleted secrets across ALL commits (default --max-commits 0 = full history; incremental via SQLite)
+python -m codeshield scan --history
+
+# Force a clean uncached rescan with progress updates and optional worker threads
+python -m codeshield scan --all --no-cache --progress --workers 4
 
 # Refresh 5-ecosystem offline CVE database (SHA-256 verified)
 python -m codeshield update-db --from-release

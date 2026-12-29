@@ -302,3 +302,16 @@ See the full actionable breakdown in [docs/archive/v4-plan.md](docs/archive/v4-p
    - `backend/storage.py` (SQLAlchemy 2.x supporting `DATABASE_URL` Postgres or local SQLite) + optional `SENTRY_DSN` hook in `backend/app.py`.
    - `codeshield/tests/test_v5_2_cloud_and_jobs.py` (**11/11 offline CI suites PASS**). *(Actual cloud account deploy `fly deploy` / `modal deploy` happens whenever you choose to publish live.)*
 
+---
+
+## CodeShield v5.3–v6.0 — Scale, Precision, Streaming History & Next Model Evaluation
+
+- **✅ `v5.3` (DONE, `d58ae44`):** Smart `>5 MB` peek + `1 MB` overlapping chunk stream (`4 KB` overlap, exact lines), unlimited local `--timeout 0` (Fly.io stays `120s`), SQLite `file_scan_cache` (`6.96×–30.08×` warm speedup), `--workers`, `--no-cache`, `--progress` (**12/12 CI**).
+- **✅ `v5.4` (DONE, `7f69862`):** `--skip-tests` skips colocated `*_test.go`/`test_*.py`/`*_test.py`/`*_test.rs`/`benches/` (`cobra: 4 → PASS 0`, `logrus: 8 → WARN 4 / 0 BLOCK`, `gin: 17 → 3`); `offline-osv` skips `295` dup/withdrawn & downgrades `239` open-ended ranges to `LOW`; bounded C89 numeric `sprintf` downgraded (`cJSON: 19 → 15 BLOCK`); `CWE-502` `pickle` guidance clarified (`safetensors`/`ONNX`); `RULES_VERSION = "rules-v5.4"` (**13/13 CI**).
+- **✅ `v5.5` (DONE, `450e86a`):** Streaming `git log --all --no-merges --no-textconv --no-ext-diff -p -U0 --diff-filter=AM`, SQLite `history_scan_state` incremental checkpoint (`0.28–0.35s`), `(rule_id, sha256)` dedup, `still_in_head`, shallow-clone warning, `--all --with-history`, and **full-history audit of all 23 public `Sia3136` repos** (`reports/v5_5_sia3136_history_audit.md`) (**14/14 CI**).
+- **✅ `v6.0` Benchmark & Master Ledger (DONE):** Full-history large-repo benchmark (`flask`, `fastapi` `2,401` files / `8,236` commits, `gin`, `zlib` — `reports/v6_0_large_repo_benchmark.md`) + exact disk-vs-scanned coverage audit (`gin`: `90/90`, `flask`: `128 + 5 binary PNGs`) + master [`testresults.md`](testresults.md).
+- **Next Optional ML Track (GPU Required — Better Than Binary `1.5B` Classifiers):**
+  - Evaluate **reasoning-augmented / instruct** open-source models (`Qwen2.5-Coder-7B-Instruct`, `DeepSeek-Coder-V2-Lite` / `DeepSeek-Coder-6.7B`, `Llama-3.1-8B`, `StarCoder2-7B`) *specifically* on **paired vuln-vs-patch** data + explanation traces (e.g., HeroCode-style reasoning) instead of raw binary `SEQ_CLS` heads.
+  - Benchmark **encoder baseline `UniXcoder`** as a fast CPU-only comparison alongside `CodeBERT`/`GraphCodeBERT`.
+  - Keep strict rule: **no model ships without passing the leak-free OOD `500`-pair gate (`ROC-AUC >= 0.75`).**
+

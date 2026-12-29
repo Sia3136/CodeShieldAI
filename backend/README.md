@@ -22,7 +22,7 @@ The backend is a **slim `116 MB` non-root FastAPI service** running deterministi
 | `google_auth.py` | Google OAuth URL generation & code-to-token exchange. |
 | `requirements.txt` | Full dependency list (incl. optional PyTorch/transformers/XGBoost for local full-ML runs; Fly.io installs only the slim subset defined in root `Dockerfile`). |
 | `models/` *(gitignored)* | Optional local `codebert/` & `graphcodebert/` weights (`~1 GB`) for bare-metal `/scan/compare` only. |
-| `tests/` | Legacy unit tests (`test_backend.py`, `test_hybrid.py`, `test_mongodb.py`, `test_multi_model.py`). Active CI tests live in `codeshield/tests/` (**11/11 suites**). |
+| `tests/` | Legacy unit tests (`test_backend.py`, `test_hybrid.py`, `test_mongodb.py`, `test_multi_model.py`). Active CI tests live in `codeshield/tests/` (**14/14 suites** — see [`../testresults.md`](../testresults.md)). |
 
 ---
 
@@ -82,7 +82,8 @@ fly deploy --remote-only --ha=false --app codeshield-api-siya
 python -m modal deploy backend/modal_worker.py
 ```
 
-### Live Audit Summary (`reports/v5_2_production_audit.md`)
+### Live Audit Summary ([`../reports/v5_2_production_audit.md`](../reports/v5_2_production_audit.md))
+- Note: Fly.io keeps bounded `time_limit_s=120.0` on `/scan/repository*` to protect the shared `1 GB` public container, while local CLI (`v5.3+`) defaults to unlimited `--timeout 0`.
 - **`GET /health`, `/models/benchmarks`, `/metrics`:** `HTTP 200` (`0.24–0.27s` warm)
 - **Strict CORS:** `3/3` allowed origins (`code-shield-ai-brown.vercel.app`, previews, `localhost:5173`) + `3/3` blocked (`random-stranger.vercel.app`, old `.hf.space`, `evil.example.com`)
 - **Abuse guards:** `5/5` SSRF/Git-injection URLs rejected `HTTP 400`, `>512 KB` rejected `HTTP 413`, missing job `HTTP 404`
