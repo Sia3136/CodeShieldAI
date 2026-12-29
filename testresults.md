@@ -83,8 +83,8 @@ Direct check proving we **do** scan every eligible working-tree file — and cla
 
 | Model | Dataset (Test) | `ROC-AUC` | `PR-AUC` | `F1` | `FPR` | OOD Gate (500 Unseen Pairs) | Verdict |
 |---|---|---:|---:|---:|---:|---|---|
-| CodeBERT (`v2.0`) | PrimeVul (`24,788` C/C++) | — | `0.1163` | `0.0849` | `47.13%` | — | Baseline |
-| GraphCodeBERT (`v2.0`) | PrimeVul (`24,788` C/C++) | — | `0.1141` | `0.0931` | `41.74%` | — | Baseline |
+| CodeBERT (`v2.0` baseline) | PrimeVul (`24,788` C/C++) | `0.8370` | `0.1163` | `0.0849` | `47.13%` | `96.67%` patched FPR (`60.7%` ties) | Baseline |
+| GraphCodeBERT (`v2.0` baseline) | PrimeVul (`24,788` C/C++) | `0.8451` | `0.1141` | `0.0931` | `41.74%` | `96.00%` patched FPR (`61.3%` ties) | Baseline |
 | **`Qwen2.5-Coder-1.5B` (`c_cpp`)** | PrimeVul (`24,788`, `t=0.82`) | **`0.8662`** | **`0.1715`** | **`0.2461`** | **`2.32%`** | Real-repo verified | **✅ SHIPPED** (`2.41 GB`) |
 | **`Qwen2.5-Coder-1.5B` (`java`)** | MegaVul (`6,088`, `t=0.505`) | **`0.9010`** | **`0.4908`** | **`0.4845`** | **`4.58%`** | Live `WebGoat`/`petclinic` | **✅ SHIPPED** (`2.41 GB`) |
 | **`Qwen2.5-Coder-0.5B` (`fp_triage`)** | Real rule hits (`727`, `t=0.425`) | **`0.6684`** | **`0.3202`** (`2.7×`) | `0.2436` | **`-28.0%` FPs** | `87.4%` recall (`76/87`) | **✅ SHIPPED** (`0.91 GB`, opt-in) |

@@ -8,8 +8,8 @@ This directory contains the complete reproducible ML pipeline behind CodeShield'
 
 | Model | Base Model | Dataset (Train → Valid → Test) | Test `ROC-AUC` | Test `PR-AUC` | Test `F1` | Test `FPR` | OOD Check (500 Unseen Pairs) | Status |
 |---|---|---|---:|---:|---:|---:|---|---|
-| **CodeBERT** (`v2.0` baseline) | `microsoft/codebert-base` | PrimeVul (`23,948` valid / `24,788` test, `2.2%` vuln) | — | `0.1163` | `0.0849` | `47.13%` | — | Baseline only |
-| **GraphCodeBERT** (`v2.0` baseline) | `microsoft/graphcodebert-base` | PrimeVul (`24,788` test, `2.2%` vuln) | — | `0.1141` | `0.0931` | `41.74%` | — | Baseline only |
+| **CodeBERT** (`v2.0` baseline) | `microsoft/codebert-base` | PrimeVul (`23,948` valid / `24,788` test, `2.2%` vuln) | `0.8370` | `0.1163` | `0.0849` | `47.13%` | `96.67%` patched FPR (`60.7%` ties) | Baseline only |
+| **GraphCodeBERT** (`v2.0` baseline) | `microsoft/graphcodebert-base` | PrimeVul (`24,788` test, `2.2%` vuln) | `0.8451` | `0.1141` | `0.0931` | `41.74%` | `96.00%` patched FPR (`61.3%` ties) | Baseline only |
 | **`c_cpp` Classifier** (`v2.4.2`) | `Qwen2.5-Coder-1.5B` (LoRA) | PrimeVul (`1:5` train, `2.2%` vuln test) | **`0.8662`** | **`0.1715`** | **`0.2461`** | **`2.32%`** | Real-repo verified | **✅ SHIPPED** (`2.41 GB` INT8 ONNX) |
 | **`java` Classifier** (`v3.2`) | `Qwen2.5-Coder-1.5B` (LoRA) | MegaVul (`9,744` train, `6,088` test, `5.7%` vuln) | **`0.9010`** | **`0.4908`** | **`0.4845`** | **`4.58%`** (`1.90%` strict) | Live `WebGoat`/`petclinic` verified | **✅ SHIPPED** (`2.41 GB` INT8 ONNX) |
 | **FP-Triage Reranker** (`v4.4`) | `Qwen2.5-Coder-0.5B` (LoRA) | Real rule hits on `PrimeVul` + `MegaVul` (`1,152` train, `869` valid, `727` test, `12.0%` TP) | **`0.6684`** | **`0.3202`** (`2.7×` rand) | `0.2436` | **`-28.0%` FPs** (`t=0.425`) | `87.4%` TP recall (`76/87`) | **✅ SHIPPED** (`0.91 GB` INT8 ONNX, opt-in) |
