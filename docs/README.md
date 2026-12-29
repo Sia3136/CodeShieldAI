@@ -1,4 +1,4 @@
-# CodeShieldAI Documentation (`v6.0` Ready)
+# CodeShieldAI Documentation (`v6.0.0`)
 
 Everything is grouped here so you can jump straight to what you need:
 

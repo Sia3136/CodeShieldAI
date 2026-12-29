@@ -1,6 +1,6 @@
 # CodeShieldAI — Master Test Results & Verification Log (`testresults.md`)
 
-_Last updated: 2026-12-29 · HEAD: `v6.0` Ready (`14 / 14` offline CI test suites PASS, `0` failures)_
+_Last updated: 2026-12-29 · Release: `v6.0.0` (`14 / 14` offline CI test suites PASS, `0` failures)_
 
 This file is the **single shareable ledger** of every automated test suite, ML evaluation (including rejected experiments!), real-repository benchmark, full-history secret audit, file-coverage proof, and live cloud production audit.
 

@@ -649,7 +649,7 @@ def root():
     db_status = "Connected" if scans_collection is not None else "Not connected"
     return {
         "message": "CodeShield AI Backend",
-        "version": "5.2.0",
+        "version": "6.0.0",
         "db_status": db_status,
         "job_backend": _JOB_MANAGER.backend_name,
         "sentry_enabled": _SENTRY_ENABLED,
@@ -660,7 +660,7 @@ def root():
 def health():
     return {
         "status": "ok",
-        "version": "5.2.0",
+        "version": "6.0.0",
         "uptime_s": round(time.time() - _START_TIME, 1),
         "db_connected": scans_collection is not None,
         "job_backend": _JOB_MANAGER.backend_name,

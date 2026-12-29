@@ -1,12 +1,19 @@
 # Changelog & Release Notes
 
-All notable releases of **CodeShieldAI** are documented here. GitHub Releases are published at each complete major version (`v1.0.0`, `v2.8.0`, `v3.4.0`, `v4.5.0`).
+All notable releases of **CodeShieldAI** are documented here. GitHub Releases are published at each complete major version (`v1.0.0`, `v2.8.0`, `v3.4.0`, `v4.5.0`, `v6.0.0`).
 
 ---
 
-## CodeShield v6.0 Ready (Benchmarked — Pending Release Tag)
+## CodeShield v6.0.0 (Released — GitHub Release)
 **Date:** 2026-12-29
 
+- **Major Release Rollup (`v5.1` → `v5.5` → `v6.0.0`):**
+  - **Version sync & standalone wheel:** bumped `pyproject.toml`, `codeshield/__init__.py` (`RULES_VERSION = "rules-v6.0"`), and `backend/app.py` to **`6.0.0`**; built & verified standalone `codeshield-6.0.0-py3-none-any.whl` + `SHA256SUMS`.
+  - **Scale & Speed (`v5.3`):** smart `>5 MB` peek + `1 MB` overlapping chunk streaming (`4 KB` overlap, exact line numbers), unlimited local `--timeout 0`, SQLite `file_scan_cache` (**`6.96×–30.08×`** warm repeat speedup), `--workers`, `--no-cache`, `--progress`.
+  - **Precision (`v5.4`):** colocated test skipping (`*_test.go`/`test_*.py`/`*_test.py`/`*_test.rs`/`benches/`), OSV duplicate/open-ended cleanup (`295` dup skipped, `239` open-ended → `LOW`), bounded C89 numeric `sprintf` downgrade, clearer `CWE-502` `pickle` guidance (`safetensors`/`ONNX`).
+  - **Streaming Full-History Secrets (`v5.5`):** `git log --all --no-merges --no-textconv --no-ext-diff -p -U0 --diff-filter=AM`, incremental SQLite checkpoint (`0.28–0.35s`), `(rule_id, sha256)` dedup, `still_in_head`, shallow-clone warnings, `--all --with-history`, and full-history audit across all 23 public `Sia3136` repos.
+  - **Cloud Split & Supply Chain (`v5.1`–`v5.2`):** live `Vercel → Fly.io (116 MB) → Modal (5.81 GB ONNX)`, GHCR images, weekly `db-latest` OSV cron + `.sha256`, SSRF/DNS-rebinding hardening, strict CORS, async jobs.
+  - **Statistical Rigor & External Comparison (`v6.0.0`):** 10,000-resample 95% bootstrap CIs (`z=104.71, p<1e-16` FPR reduction vs GraphCodeBERT), **CodeShield vs. Bandit** (`96.4%` less noise on `flask`+`requests`), **`14/14` offline CI suites PASS**, and master ledger [`testresults.md`](testresults.md).
 - **Large Multi-Collaborator Benchmark (`reports/v6_0_large_repo_benchmark.md`):**
   - `pallets/flask` (`128` files, `3,814` commits): `WARN 2 (0 BLOCK)`, cold `9.45s` → warm **`1.36s` (`6.96×`)**, full history **`10.67s`** (`0.28s` incr, `0` leaks).
   - `fastapi/fastapi` (`2,401` files, `8,236` commits): `WARN 50 (0 BLOCK)`, **`0` timeout drops**, cold `156.51s` → warm **`15.24s` (`10.27×`)**, full history **`33.29s`** (`0.35s` incr, `0` leaks).

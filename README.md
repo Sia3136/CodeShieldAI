@@ -1,7 +1,7 @@
-# CodeShieldAI — Local-First Offline Security Scanner & Hybrid ML Platform (`v6.0` Ready)
+# CodeShieldAI — Local-First Offline Security Scanner & Hybrid ML Platform (`v6.0.0`)
 
 [![Offline CI](https://github.com/Sia3136/CodeShieldAI/actions/workflows/codeshield-tests.yml/badge.svg)](https://github.com/Sia3136/CodeShieldAI/actions/workflows/codeshield-tests.yml)
-[![Release](https://img.shields.io/github/v/release/Sia3136/CodeShieldAI)](https://github.com/Sia3136/CodeShieldAI/releases/tag/v4.5.0)
+[![Release](https://img.shields.io/github/v/release/Sia3136/CodeShieldAI)](https://github.com/Sia3136/CodeShieldAI/releases/tag/v6.0.0)
 [![Docker GHCR](https://img.shields.io/badge/ghcr.io-codeshield-blue?logo=docker)](https://github.com/Sia3136/CodeShieldAI/pkgs/container/codeshield)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
@@ -56,7 +56,7 @@ flowchart LR
 | **ONNX ML Worker** (`5.81 GB`) | **Modal** (`sia3136`) | **LIVE** — `codeshield-onnx-inference` (`c_cpp`, `java`, `fp_triage` all `HTTP 200`) | Scale-to-zero |
 | **Docker Images** | **GHCR** | **LIVE** — `ghcr.io/sia3136/codeshield:{cli,backend}-latest` | Free |
 | **Weekly 5-Eco CVE DB** | **GitHub Releases (`db-latest`)** | **LIVE** — `.github/workflows/update-offline-osv.yml` + `.sha256` | Free |
-| **CLI / Hooks / VS Code** | **Local / CI** | **Released** — [`v4.5.0` `.whl`](https://github.com/Sia3136/CodeShieldAI/releases/tag/v4.5.0) + `action.yml` | Free |
+| **CLI / Hooks / VS Code** | **Local / CI** | **Released** — [`v6.0.0` `.whl`](https://github.com/Sia3136/CodeShieldAI/releases/tag/v6.0.0) + `action.yml` | Free |
 | **Old Hugging Face Space** | — | **Deleted** (fully replaced by Fly.io + Modal) | — |
 
 ---
