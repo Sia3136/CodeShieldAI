@@ -207,13 +207,18 @@ class RepositoryScanner:
             "GIT_TERMINAL_PROMPT": "0",
             "GIT_LFS_SKIP_SMUDGE": "1",
             "GIT_ASKPASS": "echo",
+            # Pass hardened Git config via env (Git >= 2.31) — works on GitPython 3.2+
+            # without needing allow_unsafe_options=True for `-c` flags.
+            "GIT_CONFIG_COUNT": "4",
+            "GIT_CONFIG_KEY_0": "core.hooksPath",
+            "GIT_CONFIG_VALUE_0": "/dev/null",
+            "GIT_CONFIG_KEY_1": "protocol.file.allow",
+            "GIT_CONFIG_VALUE_1": "never",
+            "GIT_CONFIG_KEY_2": "submodule.recurse",
+            "GIT_CONFIG_VALUE_2": "false",
+            "GIT_CONFIG_KEY_3": "core.symlinks",
+            "GIT_CONFIG_VALUE_3": "false",
         }
-        multi_opts = [
-            "-c core.hooksPath=/dev/null",
-            "-c protocol.file.allow=never",
-            "-c submodule.recurse=false",
-            "-c core.symlinks=false",
-        ]
 
         try:
             Repo.clone_from(
@@ -223,7 +228,6 @@ class RepositoryScanner:
                 depth=safe_depth,
                 single_branch=True,
                 env=safe_env,
-                multi_options=multi_opts,
             )
             size_mb = _dir_size_bytes(Path(clone_dir)) / (1024 * 1024)
             if size_mb > self.max_repo_mb:

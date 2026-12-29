@@ -397,8 +397,8 @@ if FRONTEND_URL and FRONTEND_URL not in allowed_origins:
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
-    # Allow any Vercel preview deployments AND Hugging Face space previews
-    allow_origin_regex=r"https://(.*\.vercel\.app|.*\.hf\.space)",
+    # Allow only CodeShield's own Vercel production & preview deployments (not arbitrary *.vercel.app or deleted HF Spaces)
+    allow_origin_regex=r"^https://code-shield-ai[a-z0-9-]*\.vercel\.app$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
