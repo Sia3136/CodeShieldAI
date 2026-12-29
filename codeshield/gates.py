@@ -35,10 +35,47 @@ MAGIC_SIGNATURES: List[Tuple[bytes, str]] = [
     (b"SQLite format 3\x00", "SQLite Database"),
 ]
 
-MAX_FILE_BYTES = 5 * 1024 * 1024       # 5 MB per source file
+MAX_FILE_BYTES = 5 * 1024 * 1024       # Above 5 MB: smart peek + 1 MB overlapping chunk stream
+STREAM_CHUNK_BYTES = 1 * 1024 * 1024   # 1 MB streaming chunk
+STREAM_OVERLAP_BYTES = 4096            # 4 KB overlap so secrets/lines never split across chunks
 MAX_ARCHIVE_UNCOMPRESSED = 50 * 1024 * 1024  # 50 MB
 MAX_ARCHIVE_ENTRIES = 1000
 MAX_ARCHIVE_DEPTH = 2
+
+
+def is_minified_text(sample: bytes) -> bool:
+    """Return True if an 8 KB text prefix looks like a minified/single-line generated dump."""
+    if not sample:
+        return False
+    text = sample[:8192].decode("utf-8", errors="ignore")
+    lines = text.splitlines()
+    if not lines:
+        return False
+    avg_len = len(text) / len(lines)
+    max_len = max(len(ln) for ln in lines)
+    return avg_len > 500 or (len(lines) <= 2 and max_len > 1000)
+
+
+def iter_text_chunks(
+    path: Path,
+    chunk_bytes: int = STREAM_CHUNK_BYTES,
+    overlap_bytes: int = STREAM_OVERLAP_BYTES,
+):
+    """Yield `(chunk_text, start_line_1idx)` across a large text file with flat RAM."""
+    carry = b""
+    line_offset = 1
+    with path.open("rb") as f:
+        while True:
+            raw = f.read(chunk_bytes)
+            if not raw:
+                break
+            data = carry + raw
+            text = data.decode("utf-8", errors="ignore")
+            # Line offset for this chunk equals total newlines strictly before `carry`
+            carry_newlines = carry.decode("utf-8", errors="ignore").count("\n")
+            yield text, max(1, line_offset - carry_newlines)
+            line_offset += raw.decode("utf-8", errors="ignore").count("\n")
+            carry = data[-overlap_bytes:] if overlap_bytes > 0 else b""
 
 
 def should_skip_path(rel_path: str) -> bool:

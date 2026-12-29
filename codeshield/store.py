@@ -24,6 +24,12 @@ def cache_key(code: str, model_version: str, rules_version: str) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
+def file_cache_key(rel_path: str, file_sha256: str, rules_version: str) -> str:
+    """Content-addressed cache key for deterministic per-file rules/secrets/deps."""
+    raw = f"file-v5.3\n{rules_version}\n{rel_path}\n{file_sha256}".encode("utf-8", errors="ignore")
+    return hashlib.sha256(raw).hexdigest()
+
+
 class LocalStore:
     def __init__(self, db_path: Path = Path(".codeshield/history.sqlite")):
         self.db_path = Path(db_path)
@@ -57,7 +63,39 @@ class LocalStore:
                 reason TEXT NOT NULL,
                 created_at REAL NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS file_scan_cache (
+                key TEXT PRIMARY KEY,
+                findings_json TEXT NOT NULL,
+                rules_version TEXT NOT NULL,
+                created_at REAL NOT NULL
+            );
             """
+        )
+        self._conn.commit()
+
+    def get_cached_file_findings(self, key: str) -> Optional[List[Dict[str, Any]]]:
+        row = self._conn.execute("SELECT findings_json FROM file_scan_cache WHERE key = ?", (key,)).fetchone()
+        if not row:
+            return None
+        try:
+            return json.loads(row[0])
+        except Exception:
+            return None
+
+    def put_cached_file_findings(self, key: str, findings: List[Dict[str, Any]], rules_version: str) -> None:
+        self._conn.execute(
+            "INSERT OR REPLACE INTO file_scan_cache (key, findings_json, rules_version, created_at) VALUES (?, ?, ?, ?)",
+            (key, json.dumps(findings, ensure_ascii=False), rules_version, time.time()),
+        )
+        self._conn.commit()
+
+    def put_cached_file_findings_many(self, rows: List[tuple]) -> None:
+        if not rows:
+            return
+        now = time.time()
+        self._conn.executemany(
+            "INSERT OR REPLACE INTO file_scan_cache (key, findings_json, rules_version, created_at) VALUES (?, ?, ?, ?)",
+            [(k, json.dumps(fs, ensure_ascii=False), rv, now) for k, fs, rv in rows],
         )
         self._conn.commit()
 

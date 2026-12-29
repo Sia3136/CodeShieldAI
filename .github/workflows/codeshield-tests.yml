@@ -55,3 +55,6 @@ jobs:
 
       - name: Run v5.2 cloud configs, async job queue & SQLAlchemy storage suite
         run: python codeshield/tests/test_v5_2_cloud_and_jobs.py
+
+      - name: Run v5.3 streaming >5MB, SQLite file cache & parallel scan suite
+        run: python codeshield/tests/test_v5_3_streaming_cache_parallel.py

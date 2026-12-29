@@ -4,6 +4,21 @@ All notable releases of **CodeShieldAI** are documented here. GitHub Releases ar
 
 ---
 
+## CodeShield v5.3 (In Development — Unreleased)
+**Date:** 2026-12-29
+
+- **Smart `>5 MB` Streaming Scan (`codeshield/gates.py`, `codeshield/scanner.py`):**
+  - Replaced silent `>5 MB` drop with 2-step handling: peek first `8 KB` (skip `binary` or `minified` single-line generated dumps cleanly to `unscanned`), otherwise stream real large source/text files in `1 MB` chunks with `4 KB` overlap (`iter_text_chunks`) for flat RAM and exact line numbers (both disk and in-memory blobs).
+- **Unlimited Local Scan Time Budget (`codeshield/cli.py`, `codeshield/scanner.py`):**
+  - Local CLI `--timeout` now defaults to `0.0` (unlimited) so large repos finish completely. Public Fly.io API keeps bounded `time_limit_s=120.0`.
+- **Content-Hash SQLite File Cache & Parallel Opt-In (`codeshield/store.py`, `codeshield/scanner.py`, `codeshield/cli.py`):**
+  - Added `file_scan_cache` table keyed by `(rules_version, rel_path, sha256)`. Repeat scan on `CodeShieldAI` (`267` files): **`10.77s → 2.73s` (`3.94×` faster, `267/267` cache hits, identical findings)**.
+  - Added `--workers N` (auto defaults to `1` to avoid CPython GIL contention on regex scans), `--no-cache`, `--progress` (stderr), and per-file error isolation.
+  - Added `cache_hits` and `streamed_large_files` fields to scan result JSON.
+- **CI:** added `codeshield/tests/test_v5_3_streaming_cache_parallel.py` (**12/12 offline suites PASS**).
+
+---
+
 ## CodeShield v5.2 (In Development — Unreleased)
 **Date:** 2026-12-28
 

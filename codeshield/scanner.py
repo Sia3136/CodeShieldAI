@@ -15,11 +15,13 @@ Pipeline:
        - PASS otherwise.
 """
 
+import hashlib
 import io
 import os
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -32,6 +34,8 @@ from .gates import (
     detect_binary_signature,
     inspect_tar_safe,
     inspect_zip_safe,
+    is_minified_text,
+    iter_text_chunks,
     screen_binary_optional_tools,
     should_skip_path,
 )
@@ -70,7 +74,7 @@ def _is_inline_suppressed(code: str, line_no: int) -> bool:
     return False
 from .model_onnx import OfflineOnnxModel
 from .secrets import run_gitleaks_if_available, scan_secrets_in_text
-from .store import LocalStore, cache_key, finding_fingerprint
+from .store import LocalStore, cache_key, file_cache_key, finding_fingerprint
 
 
 def _git_stdout(args: List[str], cwd: Path) -> str:
@@ -167,8 +171,9 @@ def collect_range_targets(repo_root: Path, rev_range: str) -> List[Tuple[str, by
     return targets
 
 
-def collect_all_targets(repo_root: Path) -> List[Tuple[str, bytes]]:
-    targets: List[Tuple[str, bytes]] = []
+def collect_all_paths(repo_root: Path) -> List[Tuple[str, Path]]:
+    """Enumerate repository files lazily (no eager full-file reads, handles >5 MB files)."""
+    entries: List[Tuple[str, Path]] = []
     for dirpath, dirnames, filenames in os.walk(repo_root):
         dirnames[:] = [d for d in dirnames if not should_skip_path(f"{d}/placeholder")]
         for fn in filenames:
@@ -176,13 +181,51 @@ def collect_all_targets(repo_root: Path) -> List[Tuple[str, bytes]]:
             rel = str(full.relative_to(repo_root)).replace("\\", "/")
             if should_skip_path(rel):
                 continue
-            try:
-                if full.stat().st_size > MAX_FILE_BYTES:
-                    continue
-                targets.append((rel, full.read_bytes()))
-            except OSError:
+            entries.append((rel, full))
+    return entries
+
+
+def collect_all_targets(repo_root: Path) -> List[Tuple[str, bytes]]:
+    targets: List[Tuple[str, bytes]] = []
+    for rel, full in collect_all_paths(repo_root):
+        try:
+            if full.stat().st_size > MAX_FILE_BYTES:
                 continue
+            targets.append((rel, full.read_bytes()))
+        except OSError:
+            continue
     return targets
+
+
+def _scan_large_text_streaming(path: Path, rel_path: str) -> List[Dict[str, Any]]:
+    """Stream-scan a >5 MB text/code file in 1 MB overlapping chunks with flat RAM."""
+    findings: List[Dict[str, Any]] = []
+    seen: Set[Tuple[str, int, str]] = set()
+    for chunk_text, line_offset in iter_text_chunks(path):
+        for hit in scan_secrets_in_text(chunk_text, rel_path):
+            adj = dict(hit)
+            adj["line"] = int(hit.get("line", 1)) + line_offset - 1
+            key = (adj.get("rule_id", ""), adj["line"], adj.get("snippet", ""))
+            if key not in seen:
+                seen.add(key)
+                findings.append(adj)
+        for hit in _run_rule_engine(chunk_text, rel_path):
+            adj = dict(hit)
+            adj["line"] = int(hit.get("line", 1)) + line_offset - 1
+            key = (adj.get("rule_id", ""), adj["line"], adj.get("snippet", ""))
+            if key not in seen:
+                seen.add(key)
+                findings.append(adj)
+    return findings
+
+
+def _scan_text_deterministic(code: str, rel_path: str) -> List[Dict[str, Any]]:
+    out: List[Dict[str, Any]] = []
+    out.extend(scan_secrets_in_text(code, rel_path))
+    out.extend(run_gitleaks_if_available(code, rel_path))
+    out.extend(scan_dependencies(code, rel_path))
+    out.extend(_run_rule_engine(code, rel_path))
+    return out
 
 
 def _run_rule_engine(code: str, rel_path: str) -> List[Dict[str, Any]]:
@@ -259,31 +302,38 @@ def run_scan(
     skip_examples: bool = False,
     model_dir: Path = Path("models/qwen_v2_5_onnx"),
     db_path: Path = Path(".codeshield/history.sqlite"),
-    time_limit_s: float = 120.0,
+    time_limit_s: float = 0.0,
     strict_threshold: bool = False,
     triage: bool = False,
     triage_model_dir: Path = Path("models/fp_triage_v4_4_onnx"),
     triage_threshold: float = 0.425,
     triage_all_langs: bool = False,
+    workers: int = 0,
+    use_cache: bool = True,
+    show_progress: bool = False,
     targets_override: Optional[List[Tuple[str, bytes]]] = None,
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()
+    deadline = (t0 + time_limit_s) if (time_limit_s and time_limit_s > 0) else None
     repo_root = repo_root.resolve()
     if not repo_root.exists():
         raise FileNotFoundError(f"Repository path does not exist: {repo_root}")
     store = LocalStore(db_path)
     suppressions = store.get_suppressions()
 
+    # For `all` mode on disk, enumerate paths lazily so >5 MB files stream cleanly with flat RAM.
+    lazy_paths: Optional[List[Tuple[str, Path]]] = None
+    blob_targets: Optional[List[Tuple[str, bytes]]] = None
     if targets_override is not None:
-        targets = targets_override
+        blob_targets = targets_override
     elif mode == "staged":
-        targets = collect_staged_targets(repo_root)
+        blob_targets = collect_staged_targets(repo_root)
     elif mode == "range":
         if not rev_range:
             raise ValueError("--range <base>..<head> is required for range mode.")
-        targets = collect_range_targets(repo_root, rev_range)
+        blob_targets = collect_range_targets(repo_root, rev_range)
     else:
-        targets = collect_all_targets(repo_root)
+        lazy_paths = collect_all_paths(repo_root)
 
     model: Optional[OfflineOnnxModel] = OfflineOnnxModel(model_dir, language="c_cpp") if use_model else None
     java_model: Optional[OfflineOnnxModel] = (
@@ -297,71 +347,192 @@ def run_scan(
     js_files_for_taint: Dict[str, str] = {}
     go_files_for_taint: Dict[str, str] = {}
     file_texts: Dict[str, str] = {}
+    ml_candidates: List[Tuple[str, str, str]] = []  # (rel_path, ext, code)
+    pending_text_work: List[Tuple[str, str, str]] = []  # (rel_path, ckey, code)
+    cache_rows_to_save: List[Tuple[str, List[Dict[str, Any]], str]] = []
     files_scanned = 0
+    cache_hits = 0
+    streamed_large = 0
     suppressed_count = 0
     warned_whole_file = False
 
-    for rel_path, blob in targets:
+    def _timed_out() -> bool:
+        return deadline is not None and time.perf_counter() >= deadline
+
+    def _handle_binary(rel_path: str, ext: str, blob_or_prefix: bytes, disk_path: Optional[Path]) -> None:
+        if ext in ARCHIVE_EXTS and blob_or_prefix.startswith(b"PK\x03\x04"):
+            src = io.BytesIO(blob_or_prefix) if disk_path is None or len(blob_or_prefix) >= disk_path.stat().st_size else disk_path
+            all_findings.extend(inspect_zip_safe(src, source_name=rel_path))
+        elif ext in {".tar", ".tgz", ".gz"}:
+            src = io.BytesIO(blob_or_prefix) if disk_path is None or len(blob_or_prefix) >= disk_path.stat().st_size else disk_path
+            all_findings.extend(inspect_tar_safe(src, source_name=rel_path))
+        else:
+            opt = screen_binary_optional_tools(disk_path or (repo_root / rel_path))
+            sig = detect_binary_signature(blob_or_prefix) or "binary"
+            for alert in opt["alerts"]:
+                all_findings.append({
+                    "rule_id": "CS-BIN-MALWARE",
+                    "cwe_id": "CWE-506",
+                    "title": "Binary flagged by local scanner",
+                    "severity": "CRITICAL",
+                    "file": rel_path,
+                    "line": 1,
+                    "snippet": sig,
+                    "message": alert,
+                    "fix": "Remove suspicious binary from repository.",
+                    "source": "binary-gate",
+                    "action": "BLOCK",
+                })
+            unscanned.append({"file": rel_path, "reason": f"binary ({sig})"})
+
+    raw_items: List[Tuple[str, Optional[bytes], Optional[Path]]] = (
+        [(rel, None, full) for rel, full in lazy_paths]
+        if lazy_paths is not None
+        else [(rel, blob, None) for rel, blob in (blob_targets or [])]
+    )
+    total_items = len(raw_items)
+
+    for idx, (rel_path, blob, disk_path) in enumerate(raw_items, 1):
         if skip_tests and _has_dir_segment(rel_path, _TEST_DIRS):
             continue
         if skip_examples and _has_dir_segment(rel_path, _EXAMPLE_DIRS):
             continue
-        if time.perf_counter() - t0 >= time_limit_s:
+        if _timed_out():
             unscanned.append({"file": rel_path, "reason": "timeout"})
             continue
 
-        if len(blob) > MAX_FILE_BYTES:
-            unscanned.append({"file": rel_path, "reason": f"exceeds {MAX_FILE_BYTES // (1024*1024)}MB limit"})
-            continue
-
         ext = Path(rel_path).suffix.lower()
-        bin_sig = detect_binary_signature(blob)
-        if bin_sig is not None:
-            if ext in ARCHIVE_EXTS and blob.startswith(b"PK\x03\x04"):
-                all_findings.extend(inspect_zip_safe(io.BytesIO(blob), source_name=rel_path))
-            elif ext in {".tar", ".tgz", ".gz"}:
-                all_findings.extend(inspect_tar_safe(io.BytesIO(blob), source_name=rel_path))
+        try:
+            if disk_path is not None:
+                fsize = disk_path.stat().st_size
+                if fsize > MAX_FILE_BYTES:
+                    with disk_path.open("rb") as fh:
+                        prefix = fh.read(8192)
+                    if detect_binary_signature(prefix) is not None:
+                        _handle_binary(rel_path, ext, prefix, disk_path)
+                    elif is_minified_text(prefix):
+                        unscanned.append({"file": rel_path, "reason": f"minified ({fsize // (1024*1024)}MB)"})
+                    else:
+                        files_scanned += 1
+                        streamed_large += 1
+                        all_findings.extend(_scan_large_text_streaming(disk_path, rel_path))
+                    continue
+                blob = disk_path.read_bytes()
+            elif blob is not None and len(blob) > MAX_FILE_BYTES:
+                if detect_binary_signature(blob[:8192]) is not None:
+                    _handle_binary(rel_path, ext, blob, None)
+                elif is_minified_text(blob[:8192]):
+                    unscanned.append({"file": rel_path, "reason": f"minified ({len(blob) // (1024*1024)}MB)"})
+                else:
+                    # Stream-scan in-memory >5 MB text blob via overlapping 1 MB slices
+                    files_scanned += 1
+                    streamed_large += 1
+                    seen_mem: Set[Tuple[str, int, str]] = set()
+                    carry = b""
+                    line_off = 1
+                    for pos in range(0, len(blob), 1024 * 1024):
+                        raw_part = blob[pos:pos + 1024 * 1024]
+                        txt = (carry + raw_part).decode("utf-8", errors="ignore")
+                        adj_base = max(1, line_off - carry.decode("utf-8", errors="ignore").count("\n"))
+                        for hit in scan_secrets_in_text(txt, rel_path) + _run_rule_engine(txt, rel_path):
+                            adj = dict(hit)
+                            adj["line"] = int(hit.get("line", 1)) + adj_base - 1
+                            k = (adj.get("rule_id", ""), adj["line"], adj.get("snippet", ""))
+                            if k not in seen_mem:
+                                seen_mem.add(k)
+                                all_findings.append(adj)
+                        line_off += raw_part.decode("utf-8", errors="ignore").count("\n")
+                        carry = (carry + raw_part)[-4096:]
+                continue
+
+            if blob is None:
+                continue
+            bin_sig = detect_binary_signature(blob)
+            if bin_sig is not None:
+                _handle_binary(rel_path, ext, blob, disk_path)
+                continue
+
+            code = blob.decode("utf-8", errors="ignore")
+            file_texts[rel_path] = code
+            files_scanned += 1
+            if ext == ".py":
+                py_files_for_taint[rel_path] = code
+            elif ext in {".js", ".ts", ".mjs", ".cjs"}:
+                js_files_for_taint[rel_path] = code
+            elif ext == ".go":
+                go_files_for_taint[rel_path] = code
+
+            if model is not None and ext in {".c", ".cpp", ".cc", ".cxx", ".h", ".hpp"}:
+                ml_candidates.append((rel_path, ext, code))
+            elif java_model is not None and ext == ".java":
+                ml_candidates.append((rel_path, ext, code))
+
+            if use_cache:
+                digest = hashlib.sha256(blob).hexdigest()
+                ck_file = file_cache_key(rel_path, digest, RULES_VERSION)
+                cached = store.get_cached_file_findings(ck_file)
+                if cached is not None:
+                    cache_hits += 1
+                    all_findings.extend(cached)
+                    continue
             else:
-                # Flag binary, optionally run local ClamAV / YARA (never execute!)
-                opt = screen_binary_optional_tools(repo_root / rel_path)
-                for alert in opt["alerts"]:
-                    all_findings.append({
-                        "rule_id": "CS-BIN-MALWARE",
-                        "cwe_id": "CWE-506",
-                        "title": "Binary flagged by local scanner",
-                        "severity": "CRITICAL",
-                        "file": rel_path,
-                        "line": 1,
-                        "snippet": bin_sig,
-                        "message": alert,
-                        "fix": "Remove suspicious binary from repository.",
-                        "source": "binary-gate",
-                        "action": "BLOCK",
-                    })
-                unscanned.append({"file": rel_path, "reason": f"binary ({bin_sig})"})
+                ck_file = ""
+
+            pending_text_work.append((rel_path, ck_file, code))
+        except Exception as exc:
+            unscanned.append({"file": rel_path, "reason": f"error: {exc}"})
+
+        if show_progress and (idx % 200 == 0 or idx == total_items):
+            print(f"[codeshield] queued {idx}/{total_items} files ({cache_hits} cached)...", file=sys.stderr, flush=True)
+
+    # Default to 1 worker for regex-heavy CPU scans (avoids CPython GIL contention);
+    # users can opt into `--workers N` for I/O-bound network drives or free-threaded Python.
+    n_workers = workers if workers > 0 else 1
+    if n_workers <= 1 or len(pending_text_work) <= 1:
+        for idx, (rel_path, ck_file, code) in enumerate(pending_text_work, 1):
+            if _timed_out():
+                unscanned.append({"file": rel_path, "reason": "timeout"})
+                continue
+            try:
+                f_hits = _scan_text_deterministic(code, rel_path)
+                all_findings.extend(f_hits)
+                if use_cache and ck_file:
+                    cache_rows_to_save.append((ck_file, f_hits, RULES_VERSION))
+            except Exception as exc:
+                unscanned.append({"file": rel_path, "reason": f"error: {exc}"})
+            if show_progress and (idx % 100 == 0 or idx == len(pending_text_work)):
+                print(f"[codeshield] scanned {idx}/{len(pending_text_work)} files...", file=sys.stderr, flush=True)
+    else:
+        with ThreadPoolExecutor(max_workers=n_workers) as pool:
+            futs = {
+                pool.submit(_scan_text_deterministic, code, rel_path): (rel_path, ck_file)
+                for rel_path, ck_file, code in pending_text_work
+            }
+            done = 0
+            for fut in as_completed(futs):
+                rel_path, ck_file = futs[fut]
+                done += 1
+                if _timed_out():
+                    unscanned.append({"file": rel_path, "reason": "timeout"})
+                    continue
+                try:
+                    f_hits = fut.result()
+                    all_findings.extend(f_hits)
+                    if use_cache and ck_file:
+                        cache_rows_to_save.append((ck_file, f_hits, RULES_VERSION))
+                except Exception as exc:
+                    unscanned.append({"file": rel_path, "reason": f"error: {exc}"})
+                if show_progress and (done % 100 == 0 or done == len(pending_text_work)):
+                    print(f"[codeshield] scanned {done}/{len(pending_text_work)} files ({n_workers} workers)...", file=sys.stderr, flush=True)
+
+    if use_cache and cache_rows_to_save:
+        store.put_cached_file_findings_many(cache_rows_to_save)
+
+    # 4. Optional offline ML models (C/C++ & Java via Tree-sitter, SQLite-cached!)
+    for rel_path, ext, code in ml_candidates:
+        if _timed_out():
+            unscanned.append({"file": rel_path, "reason": "timeout"})
             continue
-
-        code = blob.decode("utf-8", errors="ignore")
-        file_texts[rel_path] = code
-        files_scanned += 1
-        if ext == ".py":
-            py_files_for_taint[rel_path] = code
-        elif ext in {".js", ".ts", ".mjs", ".cjs"}:
-            js_files_for_taint[rel_path] = code
-        elif ext == ".go":
-            go_files_for_taint[rel_path] = code
-
-        # 1. Secrets (built-in redacted + optional local gitleaks)
-        all_findings.extend(scan_secrets_in_text(code, rel_path))
-        all_findings.extend(run_gitleaks_if_available(code, rel_path))
-
-        # 2. Dependencies (requirements.txt, package.json)
-        all_findings.extend(scan_dependencies(code, rel_path))
-
-        # 3. Keyword-gated deterministic rules
-        all_findings.extend(_run_rule_engine(code, rel_path))
-
-        # 4. Optional offline ML model (C/C++ functions via Tree-sitter, cached!)
         if model is not None and ext in {".c", ".cpp", ".cc", ".cxx", ".h", ".hpp"}:
             if model.ensure_loaded():
                 from ._bundled.parser_treesitter import parse_functions_from_code
@@ -377,7 +548,7 @@ def run_scan(
                         warned_whole_file = True
                     if smart_ml and not any(kw in fn.code.lower() for kw in _ML_RISK_KEYWORDS_CPP):
                         continue
-                    if time.perf_counter() - t0 >= time_limit_s:
+                    if _timed_out():
                         unscanned.append({"file": f"{rel_path}:{fn.start_line}", "reason": "timeout"})
                         break
                     ck = cache_key(fn.code, DEFAULT_MODEL_VERSION, RULES_VERSION)
@@ -387,7 +558,6 @@ def run_scan(
                         score = float(pred["score"])
                         store.put_cached_score(ck, score, DEFAULT_MODEL_VERSION)
                     if score >= thresh:
-                        # Model-only findings ALWAYS warn (never block alone per plan.md)
                         all_findings.append({
                             "rule_id": "ML-QWEN-V2.4",
                             "cwe_id": "CWE-ML",
@@ -404,7 +574,6 @@ def run_scan(
             else:
                 unscanned.append({"file": rel_path, "reason": f"model unavailable: {model.load_error}"})
 
-        # 4b. Optional offline Java ML model (method-level via tree-sitter-java)
         if java_model is not None and ext == ".java":
             if java_model.ensure_loaded():
                 from ._bundled.parser_treesitter import parse_functions_from_code
@@ -420,7 +589,7 @@ def run_scan(
                         warned_whole_file = True
                     if smart_ml and not any(kw in fn.code.lower() for kw in _ML_RISK_KEYWORDS_JAVA):
                         continue
-                    if time.perf_counter() - t0 >= time_limit_s:
+                    if _timed_out():
                         unscanned.append({"file": f"{rel_path}:{fn.start_line}", "reason": "timeout"})
                         break
                     ck = cache_key(fn.code, JAVA_MODEL_VERSION, RULES_VERSION)
@@ -495,6 +664,8 @@ def run_scan(
         "mode": mode,
         "decision": decide_action(active_findings),
         "files_scanned": files_scanned,
+        "cache_hits": cache_hits,
+        "streamed_large_files": streamed_large,
         "findings": active_findings,
         "suppressed_count": suppressed_count,
         "unscanned": unscanned,

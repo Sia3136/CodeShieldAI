@@ -568,3 +568,9 @@ Running log of what was built, measured, and discovered in each version.
   - Benchmarked **30 repos across 6 languages** (`5/5` each: Python, JS/TS w/ `vulnerable-node` replacing transient `juice-shop` clone err, Java, Go, Rust, C/C++): **`12/12` vuln repos `BLOCK`**, `0` false `BLOCK`s on `express` (`50 → 0`), `flask`, `requests`, `spring-petclinic`, `gson`, `mini-redis`, `ripgrep`, `serde-json`, `anyhow`, `leveldb`; caught Go `*_test.go` `--skip-tests` gap.
   - Scanned **all 23 public `Sia3136` repos** (`3m 44s`): `15 PASS`, `3 WARN`, `5 BLOCK` (real `CWE-502` `pickle` calls + `secret-scan` hits in forked `AsliKaun-` & `Aarogya-Sampark`).
   - Rewrote all 4 READMEs with exact verified numbers & every file explained: `README.md`, `backend/README.md`, `frontend/README.md`, and `ml/README.md`.
+- **`v5.3` Smart `>5 MB` Streaming, Unlimited Local Timeout & SQLite File Cache (2026-12-29):**
+  - `codeshield/gates.py`: added `is_minified_text(sample)` + `iter_text_chunks(path, 1 MB, 4 KB overlap)`.
+  - `codeshield/store.py`: added `file_cache_key()` + `file_scan_cache` SQLite table with batch writes.
+  - `codeshield/scanner.py` & `codeshield/cli.py`: lazy disk enumeration, smart `>5 MB` peek/stream (no more silent drops), default `--timeout 0.0` (unlimited locally; Fly.io stays `120s`), `--workers N` (auto `1` after benchmark showed `1w 9.92s` beat `4w 12.35s` on GIL-bound regexes), `--no-cache`, `--progress`, `cache_hits`, `streamed_large_files`.
+  - Cold vs warm benchmark (`CodeShieldAI`, `267` files, `80` findings): **`10.766s → 2.729s` (`3.94×` speedup, `267/267` cache hits)**.
+  - Added `codeshield/tests/test_v5_3_streaming_cache_parallel.py` (**12/12 CI suites wired**).

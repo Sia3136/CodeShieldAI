@@ -108,6 +108,9 @@ def cmd_scan(args: argparse.Namespace) -> int:
                 triage_model_dir=Path(args.triage_model_dir),
                 triage_threshold=args.triage_threshold,
                 triage_all_langs=args.triage_all_langs,
+                workers=args.workers,
+                use_cache=not args.no_cache,
+                show_progress=args.progress,
                 targets_override=targets_override,
             )
         except (FileNotFoundError, ValueError, RuntimeError) as exc:
@@ -377,7 +380,10 @@ def main() -> None:
     p_scan.add_argument("--skip-examples", action="store_true", help="Skip examples/ and demo/ directories.")
     p_scan.add_argument("--model-dir", default="models/qwen_v2_5_onnx")
     p_scan.add_argument("--db", default=".codeshield/history.sqlite")
-    p_scan.add_argument("--timeout", type=float, default=120.0)
+    p_scan.add_argument("--timeout", type=float, default=0.0, help="Global scan time budget in seconds (0 = unlimited locally).")
+    p_scan.add_argument("--workers", type=int, default=0, help="Parallel worker threads for rules/secrets (0 = auto).")
+    p_scan.add_argument("--no-cache", action="store_true", help="Disable SQLite content-hash file scan cache.")
+    p_scan.add_argument("--progress", action="store_true", help="Print scan progress to stderr.")
     p_scan.add_argument("--strict", action="store_true", help="Use strict FPR<=2%% threshold (0.82).")
     p_scan.add_argument("--triage", action="store_true", help="Run optional FP-triage reranker on in-domain (C/C++/Java) rule hits.")
     p_scan.add_argument("--triage-model-dir", default="models/fp_triage_v4_4_onnx")
