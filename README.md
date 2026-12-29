@@ -57,7 +57,9 @@ flowchart LR
 | **ONNX ML Worker** (`5.81 GB`) | **Modal** (`sia3136`) | **LIVE** — `codeshield-onnx-inference` (`c_cpp`, `java`, `fp_triage` all `HTTP 200`) | Scale-to-zero |
 | **Docker Images** | **GHCR** | **LIVE** — `ghcr.io/sia3136/codeshield:{cli,backend}-latest` | Free |
 | **Weekly 5-Eco CVE DB** | **GitHub Releases (`db-latest`)** | **LIVE** — `.github/workflows/update-offline-osv.yml` + `.sha256` | Free |
-| **CLI / Hooks / VS Code** | **Local / CI** | **Released** — [`v6.0.0` `.whl`](https://github.com/Sia3136/CodeShieldAI/releases/tag/v6.0.0) + `action.yml` | Free |
+| **PyPI CLI Package** | **PyPI** | **LIVE** — [`pip install codeshield-scanner`](https://pypi.org/project/codeshield-scanner/) (`6.0.0`) | Free |
+| **IDE Extension** | **Open VSX / Release `.vsix`** | **LIVE** — [`Sia3136.codeshield-offline`](https://open-vsx.org/extension/Sia3136/codeshield-offline) (`6.0.0`) | Free |
+| **CLI / Hooks / Action** | **GitHub Releases** | **LIVE** — [`v6.0.0` `.whl` + `.vsix`](https://github.com/Sia3136/CodeShieldAI/releases/tag/v6.0.0) + `action.yml` | Free |
 | **Old Hugging Face Space** | — | **Deleted** (fully replaced by Fly.io + Modal) | — |
 
 ---
