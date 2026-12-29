@@ -1,0 +1,58 @@
+site_name: CodeShieldAI
+site_description: Local-First Offline Security Scanner & Hybrid ML Platform (v6.0.0)
+site_url: https://sia3136.github.io/CodeShieldAI/
+repo_url: https://github.com/Sia3136/CodeShieldAI
+repo_name: Sia3136/CodeShieldAI
+docs_dir: site_docs
+
+theme:
+  name: material
+  palette:
+    - scheme: default
+      primary: indigo
+      accent: cyan
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - scheme: slate
+      primary: indigo
+      accent: cyan
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+
+markdown_extensions:
+  - tables
+  - admonition
+  - pymdownx.superfences
+  - pymdownx.highlight
+  - pymdownx.details
+  - toc:
+      permalink: true
+
+nav:
+  - Overview: index.md
+  - Getting Started: getting-started.md
+  - Test Results & Benchmarks: testresults.md
+  - Components:
+      - Backend (Fly.io + Modal): backend.md
+      - Frontend (Vercel): frontend.md
+      - ML Pipeline & OOD Gates: ml.md
+  - Operations & Honesty:
+      - Self-Hosting & Cloud: self-hosting.md
+      - Verified Limitations: limitations.md
+      - Changelog: changelog.md
+  - Detailed Reports:
+      - Large-Repo Benchmark (v6.0): reports/v6_0_large_repo_benchmark.md
+      - Bootstrap 95% CIs (v6.0): reports/v6_0_bootstrap_ci.md
+      - CodeShield vs Bandit (v6.0): reports/v6_0_bandit_comparison.md
+      - 23-Repo Full-History Audit (v5.5): reports/v5_5_sia3136_history_audit.md
+      - 53-Repo Matrix (v5.2): reports/v5_2_full_benchmark_matrix.md
+      - Live Production Audit (v5.2): reports/v5_2_production_audit.md

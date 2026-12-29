@@ -33,3 +33,5 @@ tokenize_meta.json
 dist/
 build/
 reports/samples/
+site_docs/
+site/

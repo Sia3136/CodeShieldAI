@@ -8,6 +8,7 @@
 **CodeShieldAI** is a **100% offline-capable security scanner** (CLI, Git hooks, VS Code extension, Docker, and GitHub Action) paired with a **live cloud web platform** (`Vercel → Fly.io → Modal`). It catches **secrets (full streaming Git history across all branches, including deleted commits), >5 MB large source files via 1 MB overlapping chunk streaming, vulnerable transitive lockfiles across 5 ecosystems, unsafe ZIP/TAR archives, multi-language code & IaC bugs, cross-file Python/JS/Go taint flows, and calibrated `Qwen2.5-Coder` INT8 ONNX risk signals for C/C++ and Java.**
 
 - **Live Web App:** https://code-shield-ai-brown.vercel.app
+- **Live Docs (`MkDocs`):** https://sia3136.github.io/CodeShieldAI/
 - **Live API (`Fly.io`, `116 MB`):** https://codeshield-api-siya.fly.dev/health
 - **Component READMEs:** [**`backend/README.md`**](backend/README.md) · [**`frontend/README.md`**](frontend/README.md) · [**`ml/README.md`**](ml/README.md)
 - **Guides & Reports:** [**Getting Started**](docs/GETTING_STARTED.md) · [**Self-Hosting**](docs/self-hosting.md) · [**Large-Repo Benchmark (`v6.0`)**](reports/v6_0_large_repo_benchmark.md) · [**23-Repo Full-History Audit (`v5.5`)**](reports/v5_5_sia3136_history_audit.md) · [**53-Repo Matrix (`v5.2`)**](reports/v5_2_full_benchmark_matrix.md) · [**Production Audit**](reports/v5_2_production_audit.md) · [**Limitations**](docs/LIMITATIONS.md) · [**Changelog**](CHANGELOG.md)
