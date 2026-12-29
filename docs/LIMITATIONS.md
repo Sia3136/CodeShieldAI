@@ -1,6 +1,6 @@
 # CodeShieldAI — Verified Limitations & Real-World Testing Report
 
-_Last updated: 2026-12-26 (`v4.2` — 19 real-world repositories + Go/Rust/Java SQLi + live C/C++ & Java ONNX)_
+_Last updated: 2026-12-29 (`v5.3`–`v6.0` — 53-repo matrix + 23-repo full-history audit + 4 iconic large-repo benchmarks)_
 
 This document records **every real limitation, false positive, false negative, dataset flaw, and OOD failure** observed while benchmarking CodeShield across **19 real-world repositories** and multiple offline ML evaluations. Nothing is hidden or cherry-picked.
 
@@ -89,7 +89,10 @@ _(`*` = `--skip-tests` / `--skip-examples` used. `logicalhacking/DVJA` returned 
 
 ---
 
-## 4. Resolved Limitations (No Longer Open as of `v5.2`)
+## 4. Resolved Limitations (No Longer Open as of `v6.0`)
+- ~~Silent `>5 MB` file drop & `120s` local CLI timeout~~ → Smart 2-step peek (`binary`/`minified` → `unscanned`, real large text → `1 MB` overlapping chunk stream with `4 KB` overlap & exact lines), local default `--timeout 0` (unlimited), SQLite `file_scan_cache` (**`6.96×–30.08×`** warm speedup), `--workers`, `--no-cache`, `--progress` (`v5.3`).
+- ~~Go colocated `*_test.go`, OSV duplicate/open-ended noise, C89 bounded numeric `sprintf`, and unclear `pickle` guidance~~ → `--skip-tests` now skips `*_test.go`/`test_*.py`/`*_test.py`/`*_test.rs`/`benches/` (`cobra: BLOCK 4 → PASS 0`, `logrus: BLOCK 8 → WARN 4 / 0 BLOCK`, `gin: 17 → 3`); `offline-osv` skips `295` duplicate/withdrawn & downgrades `239` open-ended `introduced`-only entries to `LOW`; bounded numeric `sprintf` downgraded `CRITICAL → MEDIUM` (`cJSON: 19 → 15 BLOCK`); `CWE-502` distinguishes untrusted input vs trusted `safetensors`/`ONNX` checkpoints (`v5.4`).
+- ~~Buffered `-n100` `git log` history scan, missing incremental checkpoint & `.docx` `textconv` crash~~ → Streaming `git log --all --no-merges --no-textconv --no-ext-diff -p -U0 --diff-filter=AM`, SQLite `history_scan_state` (`last_commit..HEAD`, `0.28–0.35s` incremental on `flask`/`fastapi`/`gin`/`zlib`), `(rule_id, sha256)` dedup, `still_in_head`, shallow-clone warning, and `--all --with-history` (`v5.5`, `reports/v5_5_sia3136_history_audit.md`).
 - ~~Sleeping Hugging Face Space, GitPython 3.2 `-c` clone error, overly broad CORS regex & hardcoded `hf.space` callback HTMLs~~ → Replaced HF Space with live **Fly.io** (`codeshield-api-siya.fly.dev`, `116 MB`) + **Modal** (all 3 ONNX models live), switched clone hardening to `GIT_CONFIG_COUNT=4`, tightened CORS to `^https://code-shield-ai[a-z0-9-]*\.vercel\.app$`, and rebuilt `frontend/dist/` with zero `hf.space` refs (`reports/v5_2_production_audit.md`).
 - ~~Unvalidated `/scan/repository` Git URLs, token log leak & missing API caps~~ → Hardened `backend/repo_scanner.py` (HTTPS host allowlist, DNS/IP SSRF guard blocking `169.254.169.254`/loopback/private IPs, disabled Git hooks/LFS/submodules, `50 MB` clone cap, token redaction) + sliding-window rate limits, `512 KB` snippet cap, `/health` & `/metrics` in `backend/app.py`.
 - ~~No Docker image, reusable `action.yml`, SHA256 verification, or automated OSV refresh~~ → Added multi-stage non-root `Dockerfile`, `docker-compose.yml` + `Caddyfile`, `action.yml`, `SHA256SUMS` verification in `cli.py`, weekly `update-offline-osv.yml` cron, and `publish-pypi.yml` (OIDC).

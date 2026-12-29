@@ -4,6 +4,18 @@ All notable releases of **CodeShieldAI** are documented here. GitHub Releases ar
 
 ---
 
+## CodeShield v6.0 Ready (Benchmarked — Pending Release Tag)
+**Date:** 2026-12-29
+
+- **Large Multi-Collaborator Benchmark (`reports/v6_0_large_repo_benchmark.md`):**
+  - `pallets/flask` (`128` files, `3,814` commits): `WARN 2 (0 BLOCK)`, cold `9.45s` → warm **`1.36s` (`6.96×`)**, full history **`10.67s`** (`0.28s` incr, `0` leaks).
+  - `fastapi/fastapi` (`2,401` files, `8,236` commits): `WARN 50 (0 BLOCK)`, **`0` timeout drops**, cold `156.51s` → warm **`15.24s` (`10.27×`)**, full history **`33.29s`** (`0.35s` incr, `0` leaks).
+  - `gin-gonic/gin` (`90` files, `1,854` commits): `BLOCK 3 (1 BLOCK)`, cold `4.21s` → warm **`0.21s` (`20.22×`)**, full history **`2.90s`** (`0.29s` incr, `2` hits).
+  - `madler/zlib` (`213` files, `1,260` commits): `BLOCK 57 (19 BLOCK)`, cold `17.69s` → warm **`0.59s` (`30.08×`)**, full history **`6.43s`** (`0.30s` incr, `0` leaks).
+- **Updated Docs:** `README.md`, `docs/LIMITATIONS.md`, `CHANGELOG.md`, `logs.md` synced to `v5.3`–`v6.0` (**14/14 offline CI suites**).
+
+---
+
 ## CodeShield v5.5 (In Development — Unreleased)
 **Date:** 2026-12-29
 

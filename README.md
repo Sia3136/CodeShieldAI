@@ -1,16 +1,16 @@
-# CodeShieldAI — Local-First Offline Security Scanner & Hybrid ML Platform (`v5.2`)
+# CodeShieldAI — Local-First Offline Security Scanner & Hybrid ML Platform (`v6.0` Ready)
 
 [![Offline CI](https://github.com/Sia3136/CodeShieldAI/actions/workflows/codeshield-tests.yml/badge.svg)](https://github.com/Sia3136/CodeShieldAI/actions/workflows/codeshield-tests.yml)
 [![Release](https://img.shields.io/github/v/release/Sia3136/CodeShieldAI)](https://github.com/Sia3136/CodeShieldAI/releases/tag/v4.5.0)
 [![Docker GHCR](https://img.shields.io/badge/ghcr.io-codeshield-blue?logo=docker)](https://github.com/Sia3136/CodeShieldAI/pkgs/container/codeshield)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-**CodeShieldAI** is a **100% offline-capable security scanner** (CLI, Git hooks, VS Code extension, Docker, and GitHub Action) paired with a **live cloud web platform** (`Vercel → Fly.io → Modal`). It catches **secrets (including deleted past Git commits), vulnerable transitive lockfiles across 5 ecosystems, unsafe ZIP/TAR archives, multi-language code & IaC bugs, cross-file Python/JS/Go taint flows, and calibrated `Qwen2.5-Coder` INT8 ONNX risk signals for C/C++ and Java.**
+**CodeShieldAI** is a **100% offline-capable security scanner** (CLI, Git hooks, VS Code extension, Docker, and GitHub Action) paired with a **live cloud web platform** (`Vercel → Fly.io → Modal`). It catches **secrets (full streaming Git history across all branches, including deleted commits), >5 MB large source files via 1 MB overlapping chunk streaming, vulnerable transitive lockfiles across 5 ecosystems, unsafe ZIP/TAR archives, multi-language code & IaC bugs, cross-file Python/JS/Go taint flows, and calibrated `Qwen2.5-Coder` INT8 ONNX risk signals for C/C++ and Java.**
 
 - **Live Web App:** https://code-shield-ai-brown.vercel.app
 - **Live API (`Fly.io`, `116 MB`):** https://codeshield-api-siya.fly.dev/health
 - **Component READMEs:** [**`backend/README.md`**](backend/README.md) · [**`frontend/README.md`**](frontend/README.md) · [**`ml/README.md`**](ml/README.md)
-- **Guides & Reports:** [**Getting Started**](docs/GETTING_STARTED.md) · [**Self-Hosting**](docs/self-hosting.md) · [**53-Repo Benchmark Matrix**](reports/v5_2_full_benchmark_matrix.md) · [**Production Audit**](reports/v5_2_production_audit.md) · [**Limitations**](docs/LIMITATIONS.md) · [**Changelog**](CHANGELOG.md)
+- **Guides & Reports:** [**Getting Started**](docs/GETTING_STARTED.md) · [**Self-Hosting**](docs/self-hosting.md) · [**Large-Repo Benchmark (`v6.0`)**](reports/v6_0_large_repo_benchmark.md) · [**23-Repo Full-History Audit (`v5.5`)**](reports/v5_5_sia3136_history_audit.md) · [**53-Repo Matrix (`v5.2`)**](reports/v5_2_full_benchmark_matrix.md) · [**Production Audit**](reports/v5_2_production_audit.md) · [**Limitations**](docs/LIMITATIONS.md) · [**Changelog**](CHANGELOG.md)
 
 ---
 
@@ -43,7 +43,7 @@ flowchart LR
 - **ML (`ml/`):** `Qwen2.5-Coder-1.5B` (`c_cpp`, `java`) + `Qwen2.5-Coder-0.5B` FP-triage reranker, LoRA fine-tuned on Kaggle T4, exported with `--opset 18` to **`MatMulNBits` INT8 ONNX** (`Spearman r = 0.9991` vs FP32).
 - **Web API (`backend/`):** FastAPI (`116 MB` non-root Docker on Fly.io), SSRF/DNS-rebinding hardened Git cloner (`GIT_CONFIG_COUNT=4`), sliding-window rate limits (`429`), `512 KB` snippet cap (`413`), async `JobManager` (`REDIS_URL` optional), SQLAlchemy Postgres/SQLite adapter, Prometheus `/metrics`, optional `SENTRY_DSN`.
 - **Frontend (`frontend/`):** React 18 + Vite `6.4.6` + TypeScript + Tailwind v4 on Vercel (`npm audit` `19 → 1`, `0` critical).
-- **Supply Chain & CI:** `SHA256SUMS` verification (`download-models`, `update-db --from-release`), weekly Monday `offline_osv.json` GitHub Action cron (`db-latest`), GHCR Docker builds, PyPI OIDC workflow, and **11/11 offline CI test suites**.
+- **Supply Chain & CI:** `SHA256SUMS` verification (`download-models`, `update-db --from-release`), weekly Monday `offline_osv.json` GitHub Action cron (`db-latest`), GHCR Docker builds, PyPI OIDC workflow, and **14/14 offline CI test suites**.
 
 ---
 

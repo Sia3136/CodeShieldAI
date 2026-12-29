@@ -585,3 +585,7 @@ Running log of what was built, measured, and discovered in each version.
   - Caught & fixed `BidCraft` `.docx` `textconv` crash (`--no-textconv --no-ext-diff`).
   - Audited **23/23 public `Sia3136` repos** (full history, no `--depth 1`): **`0` real API keys across all `19` own repos**; **`1` real Google/Gemini key pattern (`AIza****2rJ8`)** confirmed in forked `Aarogya-Sampark/.env.example`.
   - Added `codeshield/tests/test_v5_5_history_streaming.py` (**14/14 CI suites wired**).
+- **`v6.0` Large Multi-Collaborator Benchmark (`reports/v6_0_large_repo_benchmark.md`, 2026-12-29):**
+  - **`15,164` commits streamed in `53.29s` (`~285` commits/sec)**; incremental checkpoints `0.28–0.35s`/repo.
+  - Warm SQLite `file_scan_cache` speedups: `flask` **`6.96×`** (`9.45s → 1.36s`), `fastapi` **`10.27×`** (`156.51s → 15.24s`, **`0` timeout drops across `2,401` files**!), `gin` **`20.22×`** (`4.21s → 0.21s`), `zlib` **`30.08×`** (`17.69s → 0.59s`).
+  - Docs synced (`README.md`, `docs/LIMITATIONS.md`, `CHANGELOG.md`, `logs.md`). Ready to pick release channels (`v6.0.0` GitHub Release, PyPI, MkDocs, GitHub Marketplace, VS Code Marketplace, public GHCR).
