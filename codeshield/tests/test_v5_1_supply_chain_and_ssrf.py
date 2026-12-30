@@ -156,8 +156,8 @@ def test_production_infra_artifacts_present():
     required = [
         REPO_ROOT / "Dockerfile",
         REPO_ROOT / ".dockerignore",
-        REPO_ROOT / "docker-compose.yml",
-        REPO_ROOT / "Caddyfile",
+        REPO_ROOT / "deploy" / "docker-compose.yml",
+        REPO_ROOT / "deploy" / "Caddyfile",
         REPO_ROOT / "action.yml",
         REPO_ROOT / ".github" / "workflows" / "update-offline-osv.yml",
         REPO_ROOT / ".github" / "workflows" / "publish-pypi.yml",

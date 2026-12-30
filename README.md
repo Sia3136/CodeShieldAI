@@ -1,176 +1,87 @@
-# CodeShieldAI — Local-First Offline Security Scanner & Hybrid ML Platform (`v6.0.0`)
+# CodeShieldAI
+
+**Local-first, offline-capable security scanner & hybrid ML platform.**  
+Catch leaked secrets (including Git history), vulnerable dependencies across 5 ecosystems, unsafe archives, multi-language code & IaC bugs, cross-file taint flows, and calibrated ONNX ML risk signals — without uploading your private code.
 
 [![Offline CI](https://github.com/Sia3136/CodeShieldAI/actions/workflows/codeshield-tests.yml/badge.svg)](https://github.com/Sia3136/CodeShieldAI/actions/workflows/codeshield-tests.yml)
 [![Release](https://img.shields.io/github/v/release/Sia3136/CodeShieldAI)](https://github.com/Sia3136/CodeShieldAI/releases/tag/v6.0.0)
 [![PyPI](https://img.shields.io/pypi/v/codeshield-scanner?label=PyPI)](https://pypi.org/project/codeshield-scanner/)
 [![Open VSX](https://img.shields.io/open-vsx/v/Sia3136/codeshield-offline?label=Open%20VSX)](https://open-vsx.org/extension/Sia3136/codeshield-offline)
-[![Docs](https://img.shields.io/badge/docs-MkDocs%20Pages-indigo)](https://sia3136.github.io/CodeShieldAI/)
+[![Docs](https://img.shields.io/badge/docs-MkDocs-indigo)](https://sia3136.github.io/CodeShieldAI/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-**CodeShieldAI** is a **100% offline-capable security scanner** (CLI, PyPI package, Git hooks, VS Code / Open VSX extension, Docker, and GitHub Action) paired with a **live cloud web platform** (`Vercel → Fly.io → Modal`). It detects **leaked secrets (including full streaming Git history across all branches), `>5 MB` source files via `1 MB` overlapping chunk streaming, vulnerable transitive lockfiles across 5 ecosystems, unsafe ZIP/TAR archives, multi-language code & IaC bugs, cross-file Python/JS/Go taint flows, and calibrated `Qwen2.5-Coder` INT8 ONNX risk signals for C/C++ and Java.**
-
-- **Live Web App:** https://code-shield-ai-brown.vercel.app
-- **Live Docs (`MkDocs`):** https://sia3136.github.io/CodeShieldAI/
-- **Live API (`Fly.io v6.0.0`, `116 MB`):** https://codeshield-api-siya.fly.dev/health
-- **Install CLI:** `pip install codeshield-scanner` · **Extension:** [`Sia3136.codeshield-offline`](https://open-vsx.org/extension/Sia3136/codeshield-offline)
-- **Master Ledger:** [**`docs/testresults.md`**](docs/testresults.md) · **Changelog:** [**`docs/CHANGELOG.md`**](docs/CHANGELOG.md) · **Limitations:** [**`docs/LIMITATIONS.md`**](docs/LIMITATIONS.md)
+[Docs](https://sia3136.github.io/CodeShieldAI/) · [Web Demo](https://code-shield-ai-brown.vercel.app) · [Blog Post](https://medium.com/@siarozani3136/the-scanner-that-cried-wolf-8be1234817c0) · [Test Results](docs/testresults.md) · [Limitations](docs/LIMITATIONS.md) · [Changelog](docs/CHANGELOG.md)
 
 ---
 
-## 1. Sub-Repositories & Component Guides
-
-Every module in this monorepo is documented individually:
-
-| Directory | Role | Guide |
-|---|---|---|
-| [`codeshield/`](codeshield/) | Standalone offline CLI & 8-stage scanner (`codeshield-scanner` on PyPI, `14/14` CI tests, `_bundled/`) | [**`codeshield/README.md`**](codeshield/README.md) |
-| [`backend/`](backend/) | FastAPI server (`116 MB` slim Docker on Fly.io), SSRF-hardened cloner, async jobs, `modal_worker.py` | [**`backend/README.md`**](backend/README.md) |
-| [`frontend/`](frontend/) | React 18 + Vite `6.4.6` + TypeScript + Tailwind v4 dashboard deployed on Vercel | [**`frontend/README.md`**](frontend/README.md) |
-| [`ml/`](ml/) | Training, calibration, OOD gates, ONNX INT8 export, live baseline comparison & `ml/benchmarks/` | [**`ml/README.md`**](ml/README.md) |
-| [`vscode-extension/`](vscode-extension/) | Live on-save offline editor diagnostics (`Open VSX` + Release `.vsix`) | [**`vscode-extension/README.md`**](vscode-extension/README.md) |
-| [`notebooks/`](notebooks/) | Reproducible Kaggle GPU training & CPU ONNX export notebooks | [**`notebooks/README.md`**](notebooks/README.md) |
-| [`reports/`](reports/) | All verified benchmark, statistical CI, Bandit, full-history & production audit reports | [**`reports/README.md`**](reports/README.md) |
-| [`scripts/`](scripts/) | Weekly 5-ecosystem `offline_osv.json` snapshot builder | [**`scripts/README.md`**](scripts/README.md) |
-| [`docs/`](docs/) | Getting Started, Self-Hosting, Verified Limitations, Guidelines & archive | [**`docs/README.md`**](docs/README.md) |
-
----
-
-## 2. System Architecture
-
-```mermaid
-flowchart LR
-  subgraph Offline["100% Offline Developer & CI Path (0 .env creds)"]
-    CLI["CLI (pip install codeshield-scanner)"] --> CORE["codeshield.scanner"]
-    HOOKS["pre-commit / pre-push"] --> CORE
-    VSC["VS Code / Open VSX (--file)"] --> CORE
-    GHA["GitHub Action / Docker CLI"] --> CORE
-    CORE --> GATES["1. Gate + >5MB Chunk Stream + ZIP/TAR"]
-    GATES --> SEC["2. Redacted Secrets + Full --history"]
-    SEC --> RULES["3. Rules + IaC + AST (C/C++/Java/Go/Rust)"]
-    RULES --> TAINT["4. Cross-File Taint (Py / JS / Go)"]
-    TAINT --> DEPS["5. 5-Eco OSV + Lockfiles (deduped)"]
-    DEPS --> ML_OPT["6. Optional INT8 ONNX + FP-Triage (t=0.425)"]
-    ML_OPT --> DEC["BLOCK / WARN / PASS (Terminal, JSON, SARIF, PDF)"]
-  end
-
-  subgraph Cloud["Live Split-Tier Web Platform (Zero HF Space)"]
-    WEB["Vercel (React + Vite)"] -->|"Strict CORS"| API["Fly.io FastAPI (v6.0.0, 116 MB)"]
-    API -->|"SSRF-hardened clone / async jobs"| CORE
-    API -->|"POST /score (c_cpp, java, fp_triage)"| MODAL["Modal Serverless ONNX (5.81 GB vol)"]
-  end
-```
-
----
-
-## 3. Live Deployments & Distribution Channels
-
-| Channel | Platform | Live Link / Artifact | Cost Tier |
-|---|---|---|---|
-| **Web Dashboard** | **Vercel** | https://code-shield-ai-brown.vercel.app (`fly.dev: True, hf.space: False`) | Free |
-| **FastAPI Backend** | **Fly.io** (`116 MB`) | https://codeshield-api-siya.fly.dev/health (`version: 6.0.0`) | Free / ~$0–5/mo |
-| **ONNX ML Worker** | **Modal** (`5.81 GB`) | `codeshield-onnx-inference` (`c_cpp`, `java`, `fp_triage` all `HTTP 200`) | Scale-to-zero |
-| **Documentation Site** | **GitHub Pages (MkDocs)** | https://sia3136.github.io/CodeShieldAI/ | Free |
-| **PyPI CLI Package** | **PyPI** | [`pip install codeshield-scanner`](https://pypi.org/project/codeshield-scanner/) (`6.0.0`) | Free |
-| **IDE Extension** | **Open VSX + `.vsix`** | [`Sia3136.codeshield-offline`](https://open-vsx.org/extension/Sia3136/codeshield-offline) (`6.0.0`) | Free |
-| **GitHub Release** | **GitHub Releases** | [`v6.0.0` (`.whl`, `.tar.gz`, `.vsix`, `SHA256SUMS`)](https://github.com/Sia3136/CodeShieldAI/releases/tag/v6.0.0) | Free |
-| **Docker Images** | **GHCR** | `ghcr.io/sia3136/codeshield:{cli,backend}-latest` | Free |
-| **Weekly CVE DB** | **GitHub Release (`db-latest`)** | Automated Monday `03:00 UTC` cron + `.sha256` | Free |
-
----
-
-## 4. Baseline Comparison — `CodeBERT` & `GraphCodeBERT` vs. `Qwen2.5-Coder-1.5B` & Hybrid
-
-Full reproducible report: [**`reports/v6_0_codebert_vs_qwen_live.md`**](reports/v6_0_codebert_vs_qwen_live.md) · Statistical 95% CIs: [**`reports/v6_0_bootstrap_ci.md`**](reports/v6_0_bootstrap_ci.md)
-
-### A. Full Imbalanced Test (`primevul_test.jsonl`, `24,788` C/C++ Functions, `2.21%` Vuln)
-
-| Model | Context | Threshold | Precision | Recall | **F1 (95% CI)** | PR-AUC | ROC-AUC | **FPR (95% CI)** |
-|---|---:|---:|---:|---:|---|---:|---:|---|
-| `CodeBERT` (`v1/v2.0` baseline) | `256` tok | `0.85` | `0.0444` | `0.9672` | `0.0849 [0.0782, 0.0916]` | `0.1163` | `0.8370` | **`47.13% [46.50%, 47.76%]`** |
-| `GraphCodeBERT` (`v1/v2.0` baseline) | `256` tok | `0.85` | `0.0490` | `0.9490` | `0.0931 [0.0857, 0.1005]` | `0.1141` | `0.8451` | **`41.74% [41.12%, 42.36%]`** |
-| **`Qwen2.5-Coder-1.5B` (`c_cpp` warn)** | **`2048` win** | `0.745` | **`0.1877`** | `0.3443` | **`0.2429 [0.2140, 0.2715]`** | **`0.1715`** | **`0.8662`** | **`3.37% [3.15%, 3.60%]`** |
-| **`Qwen2.5-Coder-1.5B` (`c_cpp` strict)** | **`2048` win** | `0.820` | **`0.2170`** | `0.2842` | **`0.2461 [0.2141, 0.2780]`** | **`0.1715`** | **`0.8662`** | **`2.32% [2.14%, 2.51%]`** |
-
-> **Statistically significant improvement:** `Qwen2.5-Coder-1.5B` cuts FPR by **`18×`** vs `GraphCodeBERT` (**`z = 104.71, p < 1e-16`**) and boosts F1 by **`2.64×`**.
-
-### B. Live Paired CVE Truncation Test (`primevul_test_paired.jsonl`, `150` Real CVE Vuln/Patch Pairs)
-
-| Model | Patched-Code **FPR** | Pairwise Acc (`vuln > patch`) | **Exact Tie Rate (`vuln == patch`)** | CPU Speed |
-|---|---:|---:|---:|---:|
-| `CodeBERT` (`256` tok) | **`96.67%`** | `22.67%` | **`60.67%`** (`91/150` pairs!) | `295.1 ms/fn` |
-| `GraphCodeBERT` (`256` tok) | **`96.00%`** | `19.33%` | **`61.33%`** (`92/150` pairs!) | `272.8 ms/fn` |
-| **`Qwen2.5-Coder-1.5B` INT8** *(10-pair live slice)* | **`0.00%`** | `50.00%` | **`0.00%`** | `8.3s/fn` (`0.036 ms` cached) |
-
-### C. Live Multi-Language AI-Generated Snippet Benchmark (`ml/benchmarks/ai_generated_benchmark.json`, `12` Snippets)
-
-| Model | Precision | Recall | **F1** | **FPR** | ROC-AUC | CPU Time |
-|---|---:|---:|---:|---:|---:|---:|
-| `CodeBERT` (`t=0.85`) | `0.5000` | `0.3333` | `0.4000` | `33.33%` | `0.3889` | `1.260s` |
-| `GraphCodeBERT` (`t=0.85`) | `0.5000` | `0.3333` | `0.4000` | `33.33%` | `0.4444` | `1.082s` |
-| **`CodeShield Rules+AST`** | **`1.0000`** | **`1.0000`** | **`1.0000`** | **`0.00%`** | **`1.0000`** | **`0.0053s`** |
-
-### D. Multi-Language ML Suite (Shipped vs. Honestly Rejected)
-
-| Model | Dataset (Test) | `ROC-AUC` | `PR-AUC` | `F1` | `FPR` | OOD Gate (`500` Unseen Pairs) | Decision |
-|---|---|---:|---:|---:|---:|---|---|
-| **`Qwen2.5-Coder-1.5B` (`java`)** | MegaVul (`6,088`, `5.7%` vuln) | **`0.9010`** | **`0.4908`** | **`0.4845`** | **`4.58%`** | Live `WebGoat` / `petclinic` | **✅ SHIPPED** (`2.41 GB`) |
-| **`Qwen2.5-Coder-0.5B` (`fp_triage`)** | Real rule hits (`727`, `t=0.425`) | **`0.6684`** | **`0.3202`** (`2.7×`) | `0.2436` | **`-28.0%` FPs** | `87.4%` TP recall (`76/87`) | **✅ SHIPPED** (`0.91 GB`, opt-in) |
-| `Qwen2.5-Coder-1.5B` (`python`) | `PyCode-Vul` (`3,558` in-dist) | `0.9983` | `0.9977` | `0.9844` | `1.33%` | **`ROC-AUC = 0.4364`** (`42.2%` pair acc) | **❌ REJECTED** |
-| `Qwen2.5-Coder-1.5B` (`js`) | Kaggle + `sijjeel` (`2,437` in-dist) | `0.9583` | `0.9568` | `0.8740` | `13.34%` | **`ROC-AUC = 0.5750`, `FPR = 94.6%`** | **❌ REJECTED** |
-
----
-
-## 5. Real-World Benchmarks (`v5.2`–`v6.0`)
-
-- **30 Multi-Language Repos (`5/5` × 6 langs):** **`12 / 12` vulnerable repos `BLOCK`** (`100%`). After `v5.4`: **`cobra` `4 → PASS 0`**, **`logrus` `8 → WARN 4 (0 BLOCK)`**, **`gin` `17 → 3`**, **`axios` `14 → 11`**, **`cJSON` `19 → 15 BLOCK`**.
-- **CodeShield vs. Bandit (`5` Python repos):** **`96.4%` less noise on benign frameworks** (`flask` + `requests`: **`1` hit / `0 BLOCK`** vs Bandit's **`28` hits**), while catching `3/3` vuln apps, `8` cross-file taint flows, and `47` offline OSV CVEs ([`reports/v6_0_bandit_comparison.md`](reports/v6_0_bandit_comparison.md)).
-- **Large Multi-Collaborator Repos ([`reports/v6_0_large_repo_benchmark.md`](reports/v6_0_large_repo_benchmark.md)):** **`15,164` commits streamed in `53.29s` (`~285` commits/sec)**; incremental checkpoints **`0.28–0.35s`**; warm SQLite cache **`6.96×` (`flask`) → `10.27×` (`fastapi`, `2,401` files, `0` timeout drops) → `20.22×` (`gin`) → `30.08×` (`zlib`)**.
-- **All 23 Public `Sia3136` Repos (Full History, No `--depth 1`):** **`19/19` own repos: `0` real API keys leaked** ([`reports/v5_5_sia3136_history_audit.md`](reports/v5_5_sia3136_history_audit.md)).
-
----
-
-## 6. Quick Start
+## Quick Start (30 Seconds)
 
 ```bash
-# Install from PyPI (zero cloud creds, works 100% offline)
+# Install the offline CLI (zero cloud credentials, zero telemetry)
 pip install codeshield-scanner
 
-# Full repo + full streaming Git-history secret audit
+# Scan your repo + full local Git history for secrets and vulnerabilities
 codeshield scan --all --with-history --skip-tests --skip-examples
 
-# Install <1s Git pre-commit hook
+# Install a fast local pre-commit hook on staged files
 codeshield init
 
-# Export SARIF (GitHub Code Scanning) or PDF report
+# Export SARIF (GitHub Code Scanning) or PDF reports
 codeshield scan --all --skip-tests --format sarif --out report.sarif
-codeshield scan --all --skip-tests --format pdf --out report.pdf
-
-# Refresh SHA-256-verified 5-ecosystem CVE database
-codeshield update-db --from-release
 ```
 
 ---
 
-## 7. Repository Layout
+## What It Detects
 
-```text
-CodeShieldAI/
-├── codeshield/           # Core CLI & scanner (codeshield-scanner PyPI, _bundled/, 14 CI suites)
-├── backend/              # FastAPI (Fly.io v6.0.0), modal_worker.py, jobs.py, storage.py, SSRF guard
-├── frontend/             # React + Vite + TS dashboard (Vercel)
-├── ml/                   # Training, OOD eval, ONNX export, baseline comparisons, benchmarks/
-├── vscode-extension/     # Open VSX / VS Code on-save diagnostics (Sia3136.codeshield-offline)
-├── notebooks/            # Kaggle GPU training & CPU ONNX export (archive/ for historical runs)
-├── reports/              # Active benchmarks & audits (archive/ for historical v2/v3 reports)
-├── scripts/              # Weekly 5-ecosystem offline OSV updater
-├── config/               # Locked temperature & thresholds (thresholds.json)
-├── docs/                 # GETTING_STARTED, testresults, CHANGELOG, plan, logs, self-hosting, LIMITATIONS
-├── CODE_OF_CONDUCT.md / CONTRIBUTING.md / SECURITY.md / ACCESSIBILITY.md / LICENSE
-├── Dockerfile / docker-compose.yml / Caddyfile / fly.toml / action.yml / mkdocs.yml
-└── .github/              # 6 workflows (tests 14/14, PR gate, GHCR, Pages, OSV cron, PyPI) + templates
-```
+- **Secrets & Git History:** Redacted credential patterns + entropy checks across working trees and local Git commit history (including deleted secrets, with incremental SQLite checkpoints and shallow-clone warnings).
+- **Large Files & Archives:** Smart `>5 MB` file streaming (`1 MB` overlapping chunks, exact line numbers; skips binaries/minified dumps cleanly) plus Zip-Slip / symlink blocking in `.zip` and `.tar` archives.
+- **Multi-Language Rules, AST & Taint:** Rules for Python, JS/TS, Java, Go, Rust, C/C++, PHP, C#, Ruby, and IaC (`Dockerfile`, Compose, IAM); `tree-sitter` AST parsing across **5 languages** (`C`, `C++`, `Java`, `Go`, `Rust`); cross-file taint tracking across **3 languages** (`Python`, `JS/TS`, `Go`).
+- **Offline 5-Ecosystem CVEs:** Parses manifests and transitive lockfiles across **PyPI, npm, Maven, Go, and crates.io** using a weekly SHA-256-verified offline OSV snapshot (`codeshield update-db --from-release`).
+- **Optional Local INT8 ONNX ML:** Calibrated `Qwen2.5-Coder-1.5B` (`c_cpp`, `java`) and `0.5B` FP-triage reranker (`--triage`) running locally via `onnxruntime`.
+- **Fast Repeat Scans:** Content-addressed SQLite `file_scan_cache` (`6.96×–30.08×` faster on warm repeat runs).
 
 ---
 
-## 8. Community & Governance
-- [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md) · [`SECURITY.md`](SECURITY.md) · [`ACCESSIBILITY.md`](ACCESSIBILITY.md) · [`LICENSE`](LICENSE)
+## Offline vs. Cloud
+
+- **Offline Local Mode (Primary):** CLI (`codeshield-scanner`), Git hooks, Open VSX / VS Code extension (`Sia3136.codeshield-offline`), Docker CLI (`ghcr.io/sia3136/codeshield:cli-latest`), and GitHub Action (`Sia3136/CodeShieldAI@v6.0.0`) run strictly locally and do not transmit source code to an external scanning service.
+- **Hosted Web Demo (Optional):** [code-shield-ai-brown.vercel.app](https://code-shield-ai-brown.vercel.app) (**Vercel → Fly.io `116 MB` FastAPI → Modal serverless ONNX**). Pasted snippets and public GitHub URLs are sent to Fly.io / Modal; use the offline CLI for private codebases.
+
+---
+
+## Verified Highlights
+
+Full tables, 95% bootstrap CIs, Bandit comparison, and live `CodeBERT`/`GraphCodeBERT` diffs live in [**`docs/testresults.md`**](docs/testresults.md).
+
+| Evaluation | Verified Result | Report |
+|---|---|---|
+| **Offline CI Suites** | **`14 / 14` PASS** (`0` failures) | [`docs/testresults.md`](docs/testresults.md) |
+| **30 Multi-Lang Repos** | **`12 / 12` vulnerable repos `BLOCK`**; `0` false `BLOCK`s on `express`, `flask`, `requests`, `cobra`, `logrus`, `spring-petclinic`, `mini-redis` | [`reports/v5_2_full_benchmark_matrix.md`](reports/v5_2_full_benchmark_matrix.md) |
+| **CodeShield vs. Bandit (`5` Py repos)** | **`96.4%` less noise** on `flask` + `requests` (`1` hit / `0 BLOCK` vs `28` hits), plus taint & 47 OSV CVEs | [`reports/v6_0_bandit_comparison.md`](reports/v6_0_bandit_comparison.md) |
+| **Large Multi-Collaborator Repos** | **`15,164` commits streamed in `53.29s`**; `0.28–0.35s` incremental; **`6.96×–30.08×`** SQLite cache speedup | [`reports/v6_0_large_repo_benchmark.md`](reports/v6_0_large_repo_benchmark.md) |
+| **PrimeVul C/C++ (`24,788` fns)** | `Qwen2.5-Coder-1.5B` (`t=0.82`): **F1 `0.2461`**, **FPR `2.32%`** vs `GraphCodeBERT` F1 `0.0931`, FPR `41.74%` (`z=104.71, p<1e-16`) | [`reports/v6_0_codebert_vs_qwen_live.md`](reports/v6_0_codebert_vs_qwen_live.md) |
+| **MegaVul Java (`6,088` fns)** | `Qwen2.5-Coder-1.5B` (`t=0.505`): **`ROC-AUC 0.9010`**, **`PR-AUC 0.4908`**, **F1 `0.4845`**, FPR `4.58%` | [`reports/v6_0_bootstrap_ci.md`](reports/v6_0_bootstrap_ci.md) |
+| **OOD Rejection Gate** | Python (`42.2%` pair acc) & JS (`94.6%` FPR) ML models **intentionally rejected** on unseen Zenodo pairs | [`ml/README.md`](ml/README.md) |
+
+---
+
+## Project Structure
+
+| Folder | Description | Guide |
+|---|---|---|
+| [`codeshield/`](codeshield/) | Core offline CLI & scanner (`pip install codeshield-scanner`, `_bundled/`, `14` test suites) | [README](codeshield/README.md) |
+| [`backend/`](backend/) | FastAPI service (`Fly.io`) + serverless ONNX worker (`Modal`) | [README](backend/README.md) |
+| [`frontend/`](frontend/) | React 18 + Vite + TypeScript web dashboard (`Vercel`) | [README](frontend/README.md) |
+| [`ml/`](ml/) | Training, calibration, ONNX export, OOD evaluation & benchmarks | [README](ml/README.md) |
+| [`vscode-extension/`](vscode-extension/) | Live on-save IDE diagnostics (`Open VSX` + `.vsix`) | [README](vscode-extension/README.md) |
+| [`deploy/`](deploy/) | Optional self-hosted `docker-compose.yml` & `Caddyfile` | [Self-Hosting](docs/self-hosting.md) |
+| [`docs/`](docs/) | Getting Started, `testresults.md`, `LIMITATIONS.md`, `CHANGELOG.md`, `plan.md`, `logs.md` | [Docs Index](docs/README.md) |
+| [`notebooks/`](notebooks/) · [`reports/`](reports/) · [`scripts/`](scripts/) | Kaggle notebooks, verified reports & weekly OSV updater | [Reports](reports/README.md) |
+
+---
+
+## Contributing & License
+
+- See [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md), [`.github/CODE_OF_CONDUCT.md`](.github/CODE_OF_CONDUCT.md), [`.github/SECURITY.md`](.github/SECURITY.md), and [`.github/ACCESSIBILITY.md`](.github/ACCESSIBILITY.md).
+- Released under the [MIT License](LICENSE).

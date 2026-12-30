@@ -1,7 +1,8 @@
 services:
   backend:
     build:
-      context: .
+      context: ..
+      dockerfile: Dockerfile
       target: backend
     container_name: codeshield-backend
     restart: unless-stopped
@@ -12,8 +13,8 @@ services:
       - CODESHIELD_REPO_RATE_LIMIT_RPM=10
       - CODESHIELD_MAX_REPO_MB=50
     volumes:
-      - ./data:/app/data:ro
-      - ./models:/app/models:ro
+      - ../data:/app/data:ro
+      - ../models:/app/models:ro
     tmpfs:
       - /tmp:size=256m,mode=1777
     security_opt:
