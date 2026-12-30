@@ -76,5 +76,5 @@ Full tables, 95% bootstrap CIs, Bandit comparison, and live `CodeBERT`/`GraphCod
 
 ## Contributing & License
 
-- See [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md), [`.github/CODE_OF_CONDUCT.md`](.github/CODE_OF_CONDUCT.md), [`.github/SECURITY.md`](.github/SECURITY.md), and [`.github/ACCESSIBILITY.md`](.github/ACCESSIBILITY.md).
+- See [`.github/CONTRIBUTING.md`](.github/CONTRIBUTING.md), [`docs/CODE_OF_CONDUCT.md`](docs/CODE_OF_CONDUCT.md), [`.github/SECURITY.md`](.github/SECURITY.md), and [`docs/ACCESSIBILITY.md`](docs/ACCESSIBILITY.md).
 - Released under the [MIT License](LICENSE).
