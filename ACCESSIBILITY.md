@@ -21,7 +21,7 @@
 
 ## Known Limitations
 
-- Some complex analytics charts (`Recharts` / data visualizations) may have limited screen-reader narration compared to tabular data; equivalent numeric metrics are maintained in Markdown tables in [`testresults.md`](testresults.md) and [`reports/`](reports/).
+- Some complex analytics charts (`Recharts` / data visualizations) may have limited screen-reader narration compared to tabular data; equivalent numeric metrics are maintained in Markdown tables in [`docs/testresults.md`](docs/testresults.md) and [`reports/`](reports/).
 - Code viewer syntax highlighting uses visual color coding alongside explicit line numbers and textual severity labels.
 - PDF exports generated client-side may not include full PDF/UA accessibility tags; prefer `--format json` or `--format sarif` for assistive workflows.
 

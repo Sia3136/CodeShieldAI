@@ -13,7 +13,7 @@
 - **Live Docs (`MkDocs`):** https://sia3136.github.io/CodeShieldAI/
 - **Live API (`Fly.io v6.0.0`, `116 MB`):** https://codeshield-api-siya.fly.dev/health
 - **Install CLI:** `pip install codeshield-scanner` · **Extension:** [`Sia3136.codeshield-offline`](https://open-vsx.org/extension/Sia3136/codeshield-offline)
-- **Master Ledger:** [**`testresults.md`**](testresults.md) · **Changelog:** [**`CHANGELOG.md`**](CHANGELOG.md) · **Limitations:** [**`docs/LIMITATIONS.md`**](docs/LIMITATIONS.md)
+- **Master Ledger:** [**`docs/testresults.md`**](docs/testresults.md) · **Changelog:** [**`docs/CHANGELOG.md`**](docs/CHANGELOG.md) · **Limitations:** [**`docs/LIMITATIONS.md`**](docs/LIMITATIONS.md)
 
 ---
 
@@ -164,8 +164,7 @@ CodeShieldAI/
 ├── reports/              # Active benchmarks & audits (archive/ for historical v2/v3 reports)
 ├── scripts/              # Weekly 5-ecosystem offline OSV updater
 ├── config/               # Locked temperature & thresholds (thresholds.json)
-├── docs/                 # GETTING_STARTED, self-hosting, LIMITATIONS, archive/
-├── testresults.md        # Master shareable test & benchmark ledger
+├── docs/                 # GETTING_STARTED, testresults, CHANGELOG, plan, logs, self-hosting, LIMITATIONS
 ├── CODE_OF_CONDUCT.md / CONTRIBUTING.md / SECURITY.md / ACCESSIBILITY.md / LICENSE
 ├── Dockerfile / docker-compose.yml / Caddyfile / fly.toml / action.yml / mkdocs.yml
 └── .github/              # 6 workflows (tests 14/14, PR gate, GHCR, Pages, OSV cron, PyPI) + templates
