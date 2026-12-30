@@ -3,14 +3,7 @@
 **Local-first, offline-capable security scanner & hybrid ML platform.**  
 Catch leaked secrets (including Git history), vulnerable dependencies across 5 ecosystems, unsafe archives, multi-language code & IaC bugs, cross-file taint flows, and calibrated ONNX ML risk signals — without uploading your private code.
 
-[![Offline CI](https://github.com/Sia3136/CodeShieldAI/actions/workflows/codeshield-tests.yml/badge.svg)](https://github.com/Sia3136/CodeShieldAI/actions/workflows/codeshield-tests.yml)
-[![Release](https://img.shields.io/github/v/release/Sia3136/CodeShieldAI)](https://github.com/Sia3136/CodeShieldAI/releases/tag/v6.0.0)
-[![PyPI](https://img.shields.io/pypi/v/codeshield-scanner?label=PyPI)](https://pypi.org/project/codeshield-scanner/)
-[![Open VSX](https://img.shields.io/open-vsx/v/Sia3136/codeshield-offline?label=Open%20VSX)](https://open-vsx.org/extension/Sia3136/codeshield-offline)
-[![Docs](https://img.shields.io/badge/docs-MkDocs-indigo)](https://sia3136.github.io/CodeShieldAI/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-
-[Docs](https://sia3136.github.io/CodeShieldAI/) · [Web Demo](https://code-shield-ai-brown.vercel.app) · [Blog Post](https://medium.com/@siarozani3136/the-scanner-that-cried-wolf-8be1234817c0) · [Test Results](docs/testresults.md) · [Limitations](docs/LIMITATIONS.md) · [Changelog](docs/CHANGELOG.md)
+[Docs](https://sia3136.github.io/CodeShieldAI/) · [Web Demo](https://code-shield-ai-brown.vercel.app) · [PyPI](https://pypi.org/project/codeshield-scanner/) · [Open VSX](https://open-vsx.org/extension/Sia3136/codeshield-offline) · [Blog Post](https://medium.com/@siarozani3136/the-scanner-that-cried-wolf-8be1234817c0) · [Test Results](docs/testresults.md) · [Limitations](docs/LIMITATIONS.md)
 
 ---
 
